@@ -38,7 +38,7 @@ public class User {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "preferences")
-    private Map<String, Object> preferences;
+    private Map<String, Object> preferences= new HashMap<>();
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
