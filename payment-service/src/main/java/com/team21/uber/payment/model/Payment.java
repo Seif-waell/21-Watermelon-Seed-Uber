@@ -25,11 +25,11 @@ public class Payment {
     private Double amount;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "payment_method")
+    @Column(name = "method", nullable = false)
     private PaymentMethod method;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "payment_status")
+    @Column(name = "status", nullable = false)
     private PaymentStatus status;
 
     @JdbcTypeCode(SqlTypes.JSON)
