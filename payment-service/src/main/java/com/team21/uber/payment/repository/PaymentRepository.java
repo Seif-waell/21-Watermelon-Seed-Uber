@@ -11,4 +11,9 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
+    @Query("SELECT p FROM Payment p " +
+            "LEFT JOIN FETCH p.paymentCoupons pc " +
+            "LEFT JOIN FETCH pc.coupon c " +
+            "WHERE p.id = :id")
+    Optional<Payment> findByIdWithCoupons(@Param("id") Long id);
 }

@@ -1,5 +1,6 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
 import org.springframework.http.HttpStatus;
@@ -42,5 +43,11 @@ public class PaymentController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         paymentService.deletePayment(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{paymentId}/details")
+    public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {
+        PaymentDetailsDTO details = paymentService.getPaymentDetails(paymentId);
+        return ResponseEntity.ok(details);
     }
 }
