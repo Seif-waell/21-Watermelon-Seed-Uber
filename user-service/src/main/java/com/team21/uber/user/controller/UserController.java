@@ -67,11 +67,9 @@ public class UserController {
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }
-    private final UserService userService;
-
-    public UserController(UserService service){
-        userService = service;
     }
+
+
     @PutMapping("/{id}/deactivate")
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);

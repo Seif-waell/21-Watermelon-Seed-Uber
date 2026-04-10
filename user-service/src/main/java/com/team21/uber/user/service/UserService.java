@@ -1,12 +1,18 @@
 package com.team21.uber.user.service;
 
+import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.user.dto.SavedAddressDTO;
 import com.team21.uber.user.dto.UserProfileDTO;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.model.SavedAddress;
+import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.UserRepository;
 import com.team21.uber.user.repository.SavedAddressRepository;
+import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.ride.repository.RideRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -16,11 +22,15 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
+    private final RideRepository rideRepository;
 
+    // FIX: Added missing rideRepository parameter to the constructor
     public UserService(UserRepository userRepository,
-                       SavedAddressRepository savedAddressRepository) {
+                       SavedAddressRepository savedAddressRepository,
+                       RideRepository rideRepository) {
         this.userRepository = userRepository;
         this.savedAddressRepository = savedAddressRepository;
+        this.rideRepository = rideRepository;
     }
 
     // ── CRUD ────────────────────────────────────────────────────────────────
@@ -53,8 +63,7 @@ public class UserService {
         userRepository.deleteById(id);
     }
 
-    //S1-F8: Get User Profile with Addresses
-
+    // S1-F8: Get User Profile with Addresses
     public UserProfileDTO getUserProfile(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
@@ -81,5 +90,31 @@ public class UserService {
                 addressDTOs,
                 addressDTOs.size()
         );
+    }
+
+    @Transactional
+    public User deactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"
+                ));
+
+        List<RideStatus> activeStatuses = List.of(
+                RideStatus.REQUESTED,
+                RideStatus.ACCEPTED,
+                RideStatus.IN_PROGRESS
+        );
+
+        boolean hasActiveRides = rideRepository.existsByUserIdAndStatusIn(id, activeStatuses);
+
+        if (hasActiveRides) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "User has active rides"
+            );
+        }
+
+        user.setStatus(UserStatus.DEACTIVATED);
+        return userRepository.save(user);
     }
 }
