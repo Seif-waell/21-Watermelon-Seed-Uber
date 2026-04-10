@@ -1,12 +1,12 @@
 services:
   uber-db:
-    image: postgres:latest
+    image: postgres:18
     ports:
       - 5432:5432
     environment:
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
-      - POSTGRES_DB=uberdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: uberdb
     volumes:
       - pgdata:/var/lib/postgresql
 

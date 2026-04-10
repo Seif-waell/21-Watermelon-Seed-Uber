@@ -3,8 +3,10 @@ package com.team21.uber.user.controller;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.List;
 
 @RestController
@@ -23,6 +25,13 @@ public class UserController {
     @GetMapping(value = "/preferences/search", params = {"key", "value"})
     public List<User> filterUsersByPref(@RequestParam String key, @RequestParam String value){
         return userService.filterUsersByPref(key,value);
+    }
+    @PutMapping("/{id}/preferences")
+    public User updateUserPrefs(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> newPrefs){
+        return userService.updateUserPrefs(id, newPrefs);
+
     }
 
     @PutMapping("/{userId}/addresses/{addressId}/default")

@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class UserService {
@@ -88,6 +89,18 @@ public class UserService {
         allSavedAddresses.forEach(addr -> addr.setDefault(addr.getId().equals(addressId)));
         addressRepository.saveAll(allSavedAddresses);
 
+        return user;
+    }
+    public User updateUserPrefs(Long id, Map<String, Object> newPrefs){
+        User user = userRepository.findById(id)
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "User not found"));
+
+        Map<String, Object> preference = user.getPreferences();
+        preference.putAll(newPrefs);
+        user.setPreferences(preference);
+        userRepository.save(user);
         return user;
     }
 }
