@@ -3,6 +3,8 @@ package com.team21.uber.location.dto;
 import com.team21.uber.location.model.Delivery;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 public class DeliveryResponse {
 
@@ -11,6 +13,7 @@ public class DeliveryResponse {
     private Double latitude;
     private Double longitude;
     private LocalDateTime timestamp;
+    private Map<String, Object> metadata;
 
     public static DeliveryResponse fromEntity(Delivery delivery) {
         DeliveryResponse response = new DeliveryResponse();
@@ -19,6 +22,7 @@ public class DeliveryResponse {
         response.setLatitude(delivery.getLatitude());
         response.setLongitude(delivery.getLongitude());
         response.setTimestamp(delivery.getTimestamp());
+        response.setMetadata(delivery.getMetadata() == null ? new HashMap<>() : new HashMap<>(delivery.getMetadata()));
         return response;
     }
 
@@ -60,5 +64,13 @@ public class DeliveryResponse {
 
     public void setTimestamp(LocalDateTime timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public Map<String, Object> getMetadata() {
+        return metadata;
+    }
+
+    public void setMetadata(Map<String, Object> metadata) {
+        this.metadata = metadata;
     }
 }
