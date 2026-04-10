@@ -13,6 +13,7 @@ import com.team21.uber.payment.repository.PaymentRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
@@ -66,6 +67,35 @@ public class PaymentService {
         paymentRepository.deleteById(id);
     }
 
+    @Transactional
+    public Payment retryPayment(Long id) {
+        Payment payment = getPaymentById(id);
+
+        if (payment.getStatus() != PaymentStatus.FAILED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only failed payments can be retried. Current status: " + payment.getStatus());
+        }
+
+        payment.setStatus(PaymentStatus.COMPLETED);
+
+        Map<String, Object> transactionDetails = payment.getTransactionDetails();
+        if (transactionDetails == null) {
+            transactionDetails = new HashMap<>();
+        }
+
+        Object retryAttemptObj = transactionDetails.get("retryAttempt");
+        int currentRetryAttempt = 0;
+        if (retryAttemptObj instanceof Number) {
+            currentRetryAttempt = ((Number) retryAttemptObj).intValue();
+        }
+
+        transactionDetails.put("retryAttempt", currentRetryAttempt + 1);
+        transactionDetails.put("gatewayResponse", "approved");
+
+        payment.setTransactionDetails(transactionDetails);
+      
+    }
+  
     public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
 
         // 1. Validate date range

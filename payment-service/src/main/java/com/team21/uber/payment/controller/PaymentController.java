@@ -50,6 +50,13 @@ public class PaymentController {
         paymentService.deletePayment(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PutMapping("/{id}/retry")
+    public ResponseEntity<Payment> retryPayment(@PathVariable Long id) {
+        Payment updatedPayment = paymentService.retryPayment(id);
+        return ResponseEntity.ok(updatedPayment);
+    }
+
     // GET /api/payments/reports/revenue?startDate=...&endDate=...
     @GetMapping("/reports/revenue")
     public ResponseEntity<RevenueReportDTO> getRevenueReport(
