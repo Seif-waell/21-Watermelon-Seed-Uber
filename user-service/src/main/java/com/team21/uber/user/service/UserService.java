@@ -2,6 +2,8 @@ package com.team21.uber.user.service;
 
 import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.user.dto.TopRiderDTO;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.dto.SavedAddressDTO;
 import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.UserRepository;
 import com.team21.uber.user.repository.SavedAddressRepository;
@@ -9,6 +11,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.user.model.User;
 import java.time.LocalDateTime;
 
 import com.team21.uber.ride.repository.RideRepository;
