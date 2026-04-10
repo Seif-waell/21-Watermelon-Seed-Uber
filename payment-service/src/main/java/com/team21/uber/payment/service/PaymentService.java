@@ -76,7 +76,6 @@ public class PaymentService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
             }
 
-            /// !!!!!!!!!!! Doesnt make sense
             if (payment.getStatus() != PaymentStatus.PENDING) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not completed. Current status: " + payment.getStatus());
             }
