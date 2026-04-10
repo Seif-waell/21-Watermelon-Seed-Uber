@@ -6,11 +6,12 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+
     @Query(value = """
         SELECT u.*
         FROM users u
@@ -23,11 +24,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findUsersByLanguageAndMinCompletedRides(
             @Param("lang") String lang,
             @Param("minRides") Integer minRides
-
-import java.util.List;
-import java.time.LocalDateTime;
-
-public interface UserRepository extends JpaRepository<User, Long> {
+    ); // ✅ FIX HERE
 
     @Query("""
         SELECT u FROM User u

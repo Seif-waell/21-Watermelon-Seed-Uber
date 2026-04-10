@@ -76,7 +76,6 @@ public class UserController {
         return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
         );
     }
-}
 
 
 @GetMapping("/reports/top-riders")
