@@ -1,26 +1,79 @@
 package com.team21.uber.user.controller;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.model.User;
+import com.team21.uber.user.service.UserService;
+import org.springframework.http.ResponseEntity;
 
 import com.team21.uber.user.dto.UserRideSummaryDTO;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
+import com.team21.uber.user.dto.TopRiderDTO;
+import com.team21.uber.user.model.Role;
+import com.team21.uber.user.model.User;
+import com.team21.uber.user.service.UserService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
+
     private final UserService userService;
 
-    public UserController(UserService service){
-        userService = service;
+    public UserController(UserService userService) {
+        this.userService = userService;
     }
+
+    // ── CRUD ────────────────────────────────────────────────────────────────
+
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
+        userService.deleteUser(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    //S1-F8
+
+    @GetMapping("/{id}/profile")
+    public ResponseEntity<UserProfileDTO> getUserProfile(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(userService.getUserProfile(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+
     @PutMapping("/{id}/deactivate")
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
     }
+
+
+@GetMapping("/reports/top-riders")
+public ResponseEntity<List<TopRiderDTO>> getTopRiders(
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+        @RequestParam int limit) {
+    try {
+        return ResponseEntity.ok(userService.getTopRiders(
+                startDate.atStartOfDay(),
+                endDate.atTime(23, 59, 59),
+                limit));
+    } catch (ResponseStatusException e) {
+        throw e;
+    } catch (RuntimeException e) {
+        return ResponseEntity.badRequest().build();
+    }
+}
 
     @PostMapping
     public ResponseEntity<User> createUser(@RequestBody User user) {
@@ -44,4 +97,29 @@ public class UserController {
                 return ResponseEntity.notFound().build();
             }
         }
+    @GetMapping("/{id}")
+    public ResponseEntity<User> getUserById(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(userService.getUserById(id));
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @GetMapping
+    public ResponseEntity<List<User>> getAllUsers() {
+        return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<User> updateUser(@PathVariable Long id,
+                                           @RequestBody User user) {
+        try {
+            return ResponseEntity.ok(userService.updateUser(id, user));
+        } catch (RuntimeException e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+
 }
