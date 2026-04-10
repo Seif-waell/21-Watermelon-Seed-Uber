@@ -19,4 +19,9 @@ public class UserController {
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
     }
+
+    @GetMapping(value = "/preferences/search", params = {"key", "value"})
+    public List<User> filterUsersByPref(@RequestParam String key, @RequestParam String value){
+        return userService.filterUsersByPref(key,value);
+    }
 }

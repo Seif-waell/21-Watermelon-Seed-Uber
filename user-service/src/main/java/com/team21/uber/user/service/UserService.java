@@ -10,7 +10,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+
 @Service
 public class UserService {
     private final UserRepository userRepository;
@@ -44,5 +47,23 @@ public class UserService {
 
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
+    }
+
+    public List<User> filterUsersByPref(String key, Object value){
+        if(key==null || value == null || key.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Key or value is blank");
+
+        List<User> allUsers = userRepository.findAll();
+        List<User> filtered= allUsers.stream().filter((user) -> {
+            Map<String, Object> prefs = user.getPreferences();
+
+            if (prefs == null || !prefs.containsKey(key)) {
+                return false;
+            }
+            Object userValue = prefs.get(key);
+            return userValue.toString().equals(value.toString());
+        }).toList();
+
+        return filtered;
     }
 }
