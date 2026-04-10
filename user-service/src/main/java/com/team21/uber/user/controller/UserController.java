@@ -1,17 +1,22 @@
 package com.team21.uber.user.controller;
-import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.model.User;
 import org.springframework.http.ResponseEntity;
 
 import com.team21.uber.user.dto.UserRideSummaryDTO;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.service.UserService;
 import com.team21.uber.user.dto.TopRiderDTO;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.service.UserService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,11 +29,18 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
-
     private final UserService userService;
 
-    public UserController(UserService userService) {
-        this.userService = userService;
+    public UserController(UserService service){
+        userService = service;
+    }
+    @GetMapping("/search")
+    public List<User> searchUsers(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String email,
+            @RequestParam(required = false) Role role
+    ) {
+        return userService.searchUsers(name, email, role);
     }
 
     // ── CRUD ────────────────────────────────────────────────────────────────
@@ -55,6 +67,14 @@ public class UserController {
     @PutMapping("/{id}/deactivate")
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
+    }
+    @GetMapping("/preferences/language")
+    public ResponseEntity<List<User>> getUsersByLanguage(
+            @RequestParam String lang,
+            @RequestParam Integer minRides
+    ) {
+        return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
+        );
     }
 
 
@@ -120,6 +140,4 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
             return ResponseEntity.notFound().build();
         }
     }
-
-
-}
+    }
