@@ -26,15 +26,7 @@ public class UserController {
         return userService.deactivateUser(id);
     }
 
-//    @GetMapping("/reports/top-riders")
-//    public ResponseEntity<List<TopRiderDTO>> getTopRiders(
-//            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
-//            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
-//            @RequestParam int limit
-//    ) {
-//        List<TopRiderDTO> result = userService.getTopRiders(startDate, endDate, limit);
-//        return ResponseEntity.ok(result);
-//    }
+
 @GetMapping("/reports/top-riders")
 public ResponseEntity<List<TopRiderDTO>> getTopRiders(
         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
@@ -42,8 +34,8 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
         @RequestParam int limit) {
     try {
         return ResponseEntity.ok(userService.getTopRiders(
-                startDate.atStartOfDay(),           // converts to 2026-03-01T00:00:00
-                endDate.atTime(23, 59, 59),         // converts to 2026-03-31T23:59:59
+                startDate.atStartOfDay(),
+                endDate.atTime(23, 59, 59),
                 limit));
     } catch (ResponseStatusException e) {
         throw e;
