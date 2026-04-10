@@ -7,13 +7,33 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import com.team21.uber.ride.model.RideStatus;
+import com.team21.uber.user.dto.TopRiderDTO;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.dto.SavedAddressDTO;
+import com.team21.uber.user.model.UserStatus;
+import com.team21.uber.user.repository.SavedAddressRepository;
+import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.user.dto.UserRideSummaryDTO;
+import java.time.LocalDateTime;
+import com.team21.uber.ride.repository.RideRepository;
+import java.util.stream.Collectors;
 
 @Service
 public class UserService {
-    private final UserRepository userRepository;
 
-    public UserService(UserRepository repo) {
-        userRepository = repo;
+    private final UserRepository userRepository;
+    private final SavedAddressRepository savedAddressRepository;
+    private final RideRepository rideRepository;
+
+    public UserService(UserRepository userRepository,
+                       SavedAddressRepository savedAddressRepository,
+                       RideRepository rideRepository) {
+        this.userRepository = userRepository;
+        this.savedAddressRepository = savedAddressRepository;
+        this.rideRepository = rideRepository;
     }
 
     public List<User> searchUsers(String name, String email, Role role) {
@@ -44,41 +64,9 @@ public class UserService {
     private boolean isEmptyOrSpaces(String value) {
         if (value == null) return true;
         return value.trim().length() == 0;
-import com.team21.uber.ride.model.RideStatus;
-import com.team21.uber.user.dto.TopRiderDTO;
-import com.team21.uber.user.dto.UserProfileDTO;
-import com.team21.uber.user.dto.SavedAddressDTO;
-import com.team21.uber.user.model.UserStatus;
-import com.team21.uber.user.repository.UserRepository;
-import com.team21.uber.user.repository.SavedAddressRepository;
-import jakarta.transaction.Transactional;
-import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
-import com.team21.uber.user.dto.UserRideSummaryDTO;
-import com.team21.uber.user.model.User;
-import java.time.LocalDateTime;
-
-import com.team21.uber.ride.repository.RideRepository;
-
-import java.util.List;
-import java.util.stream.Collectors;
-
-@Service
-public class UserService {
-
-    private final UserRepository userRepository;
-    private final SavedAddressRepository savedAddressRepository;
-    private final RideRepository rideRepository;
+    }
 
     // FIX: Added missing rideRepository parameter to the constructor
-    public UserService(UserRepository userRepository,
-                       SavedAddressRepository savedAddressRepository,
-                       RideRepository rideRepository) {
-        this.userRepository = userRepository;
-        this.savedAddressRepository = savedAddressRepository;
-        this.rideRepository = rideRepository;
-    }
 
 
     // ── CRUD ────────────────────────────────────────────────────────────────

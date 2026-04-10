@@ -9,17 +9,14 @@ import java.util.List;
 import java.util.Map;
 import com.team21.uber.user.dto.UserProfileDTO;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.service.UserService;
 import org.springframework.http.ResponseEntity;
 
 import com.team21.uber.user.dto.UserRideSummaryDTO;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.service.UserService;
 import com.team21.uber.user.dto.TopRiderDTO;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.service.UserService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -44,13 +41,6 @@ public class UserController {
             @RequestParam(required = false) Role role
     ) {
         return userService.searchUsers(name, email, role);
-    }
-}
-
-    private final UserService userService;
-
-    public UserController(UserService userService) {
-        this.userService = userService;
     }
 
     // ── CRUD ────────────────────────────────────────────────────────────────
@@ -142,6 +132,4 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
             return ResponseEntity.notFound().build();
         }
     }
-
-
-}
+    }

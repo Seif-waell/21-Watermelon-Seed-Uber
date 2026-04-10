@@ -7,27 +7,24 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+
     @Query("""
-    SELECT u FROM User u
-    WHERE
-        (:name IS NULL OR LOWER(u.name) LIKE :name)
-        AND
-        (:email IS NULL OR LOWER(u.email) LIKE :email)
-        AND
-        (:role IS NULL OR u.role = :role)
-""")
+        SELECT u FROM User u
+        WHERE
+            (:name IS NULL OR LOWER(u.name) LIKE :name)
+            AND
+            (:email IS NULL OR LOWER(u.email) LIKE :email)
+            AND
+            (:role IS NULL OR u.role = :role)
+    """)
     List<User> searchUsers(
             @Param("name") String name,
             @Param("email") String email,
             @Param("role") Role role
     );
-}
-import java.time.LocalDateTime;
-import java.util.List;
-
-public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query(value = """
         SELECT 
@@ -42,7 +39,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         LEFT JOIN rides r ON r.user_id = u.id
         WHERE u.id = :userId
         GROUP BY u.id, u.name
-        """, nativeQuery = true)
+    """, nativeQuery = true)
     List<Object[]> getRideSummaryByUserId(@Param("userId") Long userId);
 
     @Query(value = """
@@ -57,7 +54,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
         GROUP BY u.id, u.name
         ORDER BY total_spent DESC
         LIMIT :limit
-        """, nativeQuery = true)
+    """, nativeQuery = true)
     List<Object[]> findTopRidersBySpending(
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate,
