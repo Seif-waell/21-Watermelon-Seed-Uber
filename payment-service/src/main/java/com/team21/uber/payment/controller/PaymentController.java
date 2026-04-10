@@ -57,7 +57,7 @@ public class PaymentController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
 
         RevenueReportDTO report = paymentService.getRevenueReport(startDate, endDate);
-        return ResponseEntity.ok(report);
+        return ResponseEntity.ok(report);}
 
     @PostMapping("/{paymentId}/coupons/{couponId}")
     public ResponseEntity<PaymentDetailsDTO> applyCoupon(
