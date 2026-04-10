@@ -4,6 +4,8 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
+
 @Repository
 public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
 
@@ -16,6 +18,32 @@ public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
             return true;
         }
         return countByReferenceTable("drivers", driverId) > 0;
+    }
+
+    @Override
+    public String findDriverName(Long driverId) {
+        if (!tableExists("drivers")) {
+            return "Driver " + driverId;
+        }
+
+        @SuppressWarnings("unchecked")
+        List<String> names = entityManager.createNativeQuery("SELECT name FROM drivers WHERE id = :driverId")
+                .setParameter("driverId", driverId)
+                .getResultList();
+        return names.isEmpty() ? "Driver " + driverId : names.getFirst();
+    }
+
+    @Override
+    public String findDriverStatus(Long driverId) {
+        if (!tableExists("drivers")) {
+            return "AVAILABLE";
+        }
+
+        @SuppressWarnings("unchecked")
+        List<String> statuses = entityManager.createNativeQuery("SELECT CAST(status AS TEXT) FROM drivers WHERE id = :driverId")
+                .setParameter("driverId", driverId)
+                .getResultList();
+        return statuses.isEmpty() ? null : statuses.getFirst();
     }
 
     private boolean tableExists(String tableName) {
