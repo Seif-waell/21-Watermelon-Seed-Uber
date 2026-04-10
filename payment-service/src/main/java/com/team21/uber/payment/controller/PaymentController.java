@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+// ✅🍉❌‼️🆘⚠️
 @RestController
 @RequestMapping("/api/payments")
 public class PaymentController {
@@ -46,11 +47,12 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/ride/{rideId}")
-    public ResponseEntity<PaymentDetailsDTO> processPayment(
-            @PathVariable Long rideId,
-            @RequestBody PaymentRequestDTO request) {
-        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
+    /// 🍉
+//    @PostMapping("/ride/{rideId}")
+//    public ResponseEntity<PaymentDetailsDTO> processPayment(
+//            @PathVariable Long rideId,
+//            @RequestBody PaymentRequestDTO request) {
+//        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
+//        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+//    }
 }
