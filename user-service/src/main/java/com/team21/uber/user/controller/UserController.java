@@ -1,5 +1,4 @@
 package com.team21.uber.user.controller;
-
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
@@ -45,5 +44,14 @@ public class UserController {
     ) {
         return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
         );
+    }
+
+    @GetMapping("/search")
+    public List<User> searchUsers(
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) String email,
+            @RequestParam(required = false) Role role
+    ) {
+        return userService.searchUsers(name, email, role);
     }
 }

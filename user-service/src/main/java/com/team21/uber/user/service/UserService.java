@@ -6,6 +6,7 @@ import com.team21.uber.user.model.SavedAddress;
 import com.team21.uber.user.repository.UserRepository;
 import com.team21.uber.user.repository.SavedAddressRepository;
 import com.team21.uber.ride.repository.RideRepository;
+import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
@@ -119,4 +120,33 @@ public class UserService {
         );
     }
 
+    public List<User> searchUsers(String name, String email, Role role) {
+        if (isEmptyOrSpaces(name))  name = null;
+        if (isEmptyOrSpaces(email)) email = null;
+
+        if (name == null && email == null && role == null) {
+            return new ArrayList<>();
+        }
+        String nameinlowercase;
+        String emailinlowercase;
+        if (name == null){
+            nameinlowercase = null;
+        }
+        else{
+            nameinlowercase = "%"+ name.toLowerCase()+"%";
+        }
+        if (email == null){
+            emailinlowercase = null;
+        }
+        else{
+            emailinlowercase = "%"+ email.toLowerCase()+"%";
+        }
+
+        return userRepository.searchUsers(nameinlowercase, emailinlowercase, role);
+    }
+
+    private boolean isEmptyOrSpaces(String value) {
+        if (value == null) return true;
+        return value.trim().length() == 0;
+    }
 }
