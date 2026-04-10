@@ -153,6 +153,22 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
+    public List<User> getUsersByLanguageAndMinRides(String lang, Integer minRides) {
+        if (lang == null || lang.trim().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "lang must not be blank"
+            );
+        }
+        if (minRides == null) {
+            minRides = 0;
+        }
+        return userRepository.findUsersByLanguageAndMinCompletedRides(
+                lang.trim(),
+                minRides
+        );
+    }
+
 
     public UserRideSummaryDTO getUserRideSummary(Long userId) {
         User user = userRepository.findById(userId)

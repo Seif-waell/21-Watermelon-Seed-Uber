@@ -68,6 +68,15 @@ public class UserController {
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
     }
+    @GetMapping("/preferences/language")
+    public ResponseEntity<List<User>> getUsersByLanguage(
+            @RequestParam String lang,
+            @RequestParam Integer minRides
+    ) {
+        return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
+        );
+    }
+}
 
 
 @GetMapping("/reports/top-riders")
