@@ -1,11 +1,11 @@
 package com.team21.uber.user.repository;
 
-
 import com.team21.uber.user.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -25,14 +25,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
         GROUP BY u.id, u.name
         """, nativeQuery = true)
     List<Object[]> getRideSummaryByUserId(@Param("userId") Long userId);
-}
-import org.springframework.stereotype.Repository;
-
-import java.time.LocalDateTime;
-import java.util.List;
-
-@Repository
-public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query(value = """
         SELECT u.id, u.name, 
@@ -47,10 +39,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
         ORDER BY total_spent DESC
         LIMIT :limit
         """, nativeQuery = true)
-        List<Object[]> findTopRidersBySpending(
-                @Param("startDate") LocalDateTime startDate,
-                @Param("endDate") LocalDateTime endDate,
-                @Param("limit") int limit
-        );
-    }
-
+    List<Object[]> findTopRidersBySpending(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("limit") int limit
+    );
+}

@@ -35,9 +35,7 @@ public class UserService {
         this.savedAddressRepository = savedAddressRepository;
         this.rideRepository = rideRepository;
     }
-    public User createUser(User user) {
-        return userRepository.save(user);
-    }
+
 
     // ── CRUD ────────────────────────────────────────────────────────────────
 
@@ -144,7 +142,7 @@ public class UserService {
                 ((Number) result[4]).intValue(),
                 ((Number) result[5]).doubleValue(),
                 ((Number) result[6]).doubleValue()
-        );
+        );}
 
     public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
 
