@@ -56,9 +56,9 @@ public class PaymentService {
 
     public UserPaymentSummaryDTO getUserPaymentSummary(Long userId){
 
-//        if (paymentRepository.countUsersById(userId) ==0){
-//            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
-//        }
+        if (paymentRepository.countUsersById(userId) ==0){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
 
         List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
         Map<String, Double> methodBreakdown = new LinkedHashMap<>();
