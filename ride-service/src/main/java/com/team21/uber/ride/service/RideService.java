@@ -34,6 +34,43 @@ public class RideService {
         return rideRepository.save(ride);
     }
 
+    // S3-F2
+    @Transactional
+    public Ride assignDriver(Long rideId, Long driverId) {
+        // Find ride — 404 if not found
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // Validate ride status is REQUESTED — 400 if not
+        if (ride.getStatus() != RideStatus.REQUESTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
+        }
+
+        // Find driver via native SQL — 404 if not found
+        Object[] driver = rideRepository.findDriverById(driverId);
+        if (driver == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Driver not found");
+        }
+
+        // Validate driver is AVAILABLE — 400 if not
+        String driverStatus = driver[1].toString();
+        if (!driverStatus.equals("AVAILABLE")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
+        }
+
+        // Update ride
+        ride.setDriverId(driverId);
+        ride.setStatus(RideStatus.ACCEPTED);
+
+        // Update driver to BUSY (cross-service native SQL)
+        rideRepository.updateDriverStatus(driverId, "BUSY");
+
+        return rideRepository.save(ride);
+    }
 
 // ── S3-f4 ──────────────────────────────────────────
     @Transactional
