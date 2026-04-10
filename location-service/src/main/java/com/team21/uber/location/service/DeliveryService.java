@@ -2,6 +2,7 @@ package com.team21.uber.location.service;
 
 import com.team21.uber.location.dto.DeliveryRequest;
 import com.team21.uber.location.dto.DeliveryResponse;
+import com.team21.uber.location.dto.NearbyDeliveryDTO;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
 import com.team21.uber.location.model.Delivery;
@@ -10,12 +11,17 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Service
 public class DeliveryService {
+
+    private static final String AVAILABLE_STATUS = "AVAILABLE";
 
     private final DeliveryRepository deliveryRepository;
 
@@ -64,6 +70,21 @@ public class DeliveryService {
         Delivery delivery = deliveryRepository.findTopByDriverIdOrderByTimestampDesc(driverId)
                 .orElseThrow(() -> new ResourceNotFoundException("No locations found for driver id: " + driverId));
         return DeliveryResponse.fromEntity(delivery);
+    }
+
+    public List<NearbyDeliveryDTO> findNearbyDeliveries(double latitude, double longitude, double radiusKm) {
+        validateCoordinates(latitude, longitude);
+        if (radiusKm < 0) {
+            throw new BadRequestException("radiusKm must be greater than or equal to 0");
+        }
+
+        return latestLocationsByDriver(deliveryRepository.findAllByOrderByTimestampDesc())
+                .stream()
+                .filter(location -> AVAILABLE_STATUS.equalsIgnoreCase(deliveryRepository.findDriverStatus(location.getDriverId())))
+                .map(location -> toNearbyDto(location, calculateDistanceKm(latitude, longitude, location.getLatitude(), location.getLongitude())))
+                .filter(location -> location.getDistanceKm() <= radiusKm)
+                .sorted(Comparator.comparing(NearbyDeliveryDTO::getDistanceKm))
+                .toList();
     }
 
     private Delivery findDelivery(Long id) {
@@ -115,5 +136,31 @@ public class DeliveryService {
 
     private Map<String, Object> copyMetadata(Map<String, Object> metadata) {
         return metadata == null ? new HashMap<>() : new HashMap<>(metadata);
+    }
+
+    private double calculateDistanceKm(double sourceLatitude, double sourceLongitude, double targetLatitude, double targetLongitude) {
+        double latDifference = targetLatitude - sourceLatitude;
+        double lonDifference = targetLongitude - sourceLongitude;
+        return Math.sqrt((latDifference * latDifference) + (lonDifference * lonDifference)) * 111;
+    }
+
+    private NearbyDeliveryDTO toNearbyDto(Delivery delivery, double distanceKm) {
+        NearbyDeliveryDTO dto = new NearbyDeliveryDTO();
+        dto.setDriverId(delivery.getDriverId());
+        dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
+        dto.setLatitude(delivery.getLatitude());
+        dto.setLongitude(delivery.getLongitude());
+        dto.setDistanceKm(distanceKm);
+        return dto;
+    }
+
+    private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
+        Map<Long, Delivery> latestByDriver = new LinkedHashMap<>();
+        for (Delivery location : locations) {
+            if (location.getDriverId() != null && !latestByDriver.containsKey(location.getDriverId())) {
+                latestByDriver.put(location.getDriverId(), location);
+            }
+        }
+        return latestByDriver.values().stream().filter(Objects::nonNull).toList();
     }
 }

@@ -2,6 +2,7 @@ package com.team21.uber.location.controller;
 
 import com.team21.uber.location.dto.DeliveryRequest;
 import com.team21.uber.location.dto.DeliveryResponse;
+import com.team21.uber.location.dto.NearbyDeliveryDTO;
 import com.team21.uber.location.service.DeliveryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -55,5 +57,12 @@ public class DeliveryController {
     @GetMapping("/driver/{driverId}/latest")
     public ResponseEntity<DeliveryResponse> getLatestDelivery(@PathVariable Long driverId) {
         return ResponseEntity.ok(deliveryService.getLatestDelivery(driverId));
+    }
+
+    @GetMapping("/nearby")
+    public ResponseEntity<List<NearbyDeliveryDTO>> getNearbyDeliveries(@RequestParam double lat,
+                                                                       @RequestParam double lon,
+                                                                       @RequestParam double radiusKm) {
+        return ResponseEntity.ok(deliveryService.findNearbyDeliveries(lat, lon, radiusKm));
     }
 }
