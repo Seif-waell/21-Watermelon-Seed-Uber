@@ -4,27 +4,34 @@ import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.user.dto.TopRiderDTO;
 import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.UserRepository;
-import com.team21.uber.ride.repository.RideRepository;
-import com.team21.uber.user.model.User;
+import com.team21.uber.user.repository.SavedAddressRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 
+import com.team21.uber.ride.repository.RideRepository;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 public class UserService {
+
     private final UserRepository userRepository;
+    private final SavedAddressRepository savedAddressRepository;
     private final RideRepository rideRepository;
 
-    public UserService(UserRepository repo, RideRepository rideRepository) {
-        userRepository = repo;
+    // FIX: Added missing rideRepository parameter to the constructor
+    public UserService(UserRepository userRepository,
+                       SavedAddressRepository savedAddressRepository,
+                       RideRepository rideRepository) {
+        this.userRepository = userRepository;
+        this.savedAddressRepository = savedAddressRepository;
         this.rideRepository = rideRepository;
     }
+
     // ── CRUD ────────────────────────────────────────────────────────────────
 
     public User createUser(User user) {
@@ -54,6 +61,36 @@ public class UserService {
     public void deleteUser(Long id) {
         userRepository.deleteById(id);
     }
+
+    // S1-F8: Get User Profile with Addresses
+    public UserProfileDTO getUserProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        List<SavedAddressDTO> addressDTOs = user.getSavedAddresses()
+                .stream()
+                .map(addr -> new SavedAddressDTO(
+                        addr.getId(),
+                        addr.getLabel(),
+                        addr.getAddress(),
+                        addr.getLatitude(),
+                        addr.getLongitude(),
+                        addr.getIsDefault(),
+                        addr.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                addressDTOs,
+                addressDTOs.size()
+        );
+    }
+
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
