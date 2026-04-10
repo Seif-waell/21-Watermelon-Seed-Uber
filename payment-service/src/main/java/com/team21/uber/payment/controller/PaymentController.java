@@ -1,5 +1,6 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
@@ -50,6 +51,19 @@ public class PaymentController {
         paymentService.deletePayment(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/{paymentId}/details")
+    public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {
+        PaymentDetailsDTO details = paymentService.getPaymentDetails(paymentId);
+        return ResponseEntity.ok(details);
+    }
+  
+    @PutMapping("/{id}/retry")
+    public ResponseEntity<Payment> retryPayment(@PathVariable Long id) {
+        Payment updatedPayment = paymentService.retryPayment(id);
+        return ResponseEntity.ok(updatedPayment);
+    }
+
     // GET /api/payments/reports/revenue?startDate=...&endDate=...
     @GetMapping("/reports/revenue")
     public ResponseEntity<RevenueReportDTO> getRevenueReport(
@@ -57,7 +71,8 @@ public class PaymentController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
 
         RevenueReportDTO report = paymentService.getRevenueReport(startDate, endDate);
-        return ResponseEntity.ok(report);}
+        return ResponseEntity.ok(report);
+    }
 
     @PostMapping("/{paymentId}/coupons/{couponId}")
     public ResponseEntity<PaymentDetailsDTO> applyCoupon(

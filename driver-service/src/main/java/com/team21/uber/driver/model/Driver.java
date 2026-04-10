@@ -11,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 @Entity
-@Table(name="drivers")
+@Table(name = "drivers")
 public class Driver {
-    @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(nullable = false)
@@ -37,8 +39,8 @@ public class Driver {
     private Integer totalRatings = 0;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "preferences")
-    private Map<String, Object> vehicleDetails= new HashMap<>();
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> vehicleDetails = new HashMap<>();
 
     @Column(nullable = false)
     private LocalDateTime createdAt;
@@ -52,16 +54,19 @@ public class Driver {
         this.createdAt = LocalDateTime.now();
     }
 
+    public Driver() {
+    }
+
     public Long getId() {
         return id;
     }
 
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     public String getName() {
         return name;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public void setName(String name) {
@@ -72,68 +77,68 @@ public class Driver {
         return email;
     }
 
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
     public String getPhone() {
         return phone;
-    }
-
-    public void setPhone(String phone) {
-        this.phone = phone;
     }
 
     public String getLicenseNumber() {
         return licenseNumber;
     }
 
-    public void setLicenseNumber(String licenseNumber) {
-        this.licenseNumber = licenseNumber;
-    }
-
     public DriverStatus getStatus() {
         return status;
-    }
-
-    public void setStatus(DriverStatus status) {
-        this.status = status;
     }
 
     public Double getRating() {
         return rating;
     }
 
-    public void setRating(Double rating) {
-        this.rating = rating;
-    }
-
     public Integer getTotalRatings() {
         return totalRatings;
-    }
-
-    public void setTotalRatings(Integer totalRatings) {
-        this.totalRatings = totalRatings;
     }
 
     public Map<String, Object> getVehicleDetails() {
         return vehicleDetails;
     }
 
-    public void setVehicleDetails(Map<String, Object> vehicleDetails) {
-        this.vehicleDetails = vehicleDetails;
-    }
-
     public LocalDateTime getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(LocalDateTime createdAt) {
-        this.createdAt = createdAt;
-    }
-
     public List<DriverDocument> getDriverDocuments() {
         return driverDocuments;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public void setPhone(String phone) {
+        this.phone = phone;
+    }
+
+    public void setLicenseNumber(String licenseNumber) {
+        this.licenseNumber = licenseNumber;
+    }
+
+    public void setStatus(DriverStatus status) {
+        this.status = status;
+    }
+
+    public void setRating(Double rating) {
+        this.rating = rating;
+    }
+
+    public void setTotalRatings(Integer totalRatings) {
+        this.totalRatings = totalRatings;
+    }
+
+    public void setVehicleDetails(Map<String, Object> vehicleDetails) {
+        this.vehicleDetails = vehicleDetails;
+    }
+
+    public void setCreatedAt(LocalDateTime createdAt) {
+        this.createdAt = createdAt;
     }
 
     public void setDriverDocuments(List<DriverDocument> driverDocuments) {
