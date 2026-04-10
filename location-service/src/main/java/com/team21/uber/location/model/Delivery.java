@@ -8,8 +8,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 
 @Entity
 @Table(name = "locations")
@@ -31,16 +35,26 @@ public class Delivery {
     @Column(name = "timestamp", nullable = false)
     private LocalDateTime timestamp;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Map<String, Object> metadata = new HashMap<>();
+
     @PrePersist
     void onCreate() {
         if (timestamp == null) {
             timestamp = LocalDateTime.now();
+        }
+        if (metadata == null) {
+            metadata = new HashMap<>();
         }
     }
 
     @PreUpdate
     void onUpdate() {
         timestamp = LocalDateTime.now();
+        if (metadata == null) {
+            metadata = new HashMap<>();
+        }
     }
 
     public Long getId() {
@@ -81,5 +95,13 @@ public class Delivery {
 
     public void setTimestamp(LocalDateTime timestamp) {
         this.timestamp = timestamp;
+    }
+
+    public Map<String, Object> getMetadata() {
+        return metadata;
+    }
+
+    public void setMetadata(Map<String, Object> metadata) {
+        this.metadata = metadata;
     }
 }
