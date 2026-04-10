@@ -38,4 +38,12 @@ public class UserController {
     public User setDefaultSavedAddress(@PathVariable Long userId, @PathVariable Long addressId){
         return userService.setDefaultSavedAddress(userId,addressId);
     }
+    @GetMapping("/preferences/language")
+    public ResponseEntity<List<User>> getUsersByLanguage(
+            @RequestParam String lang,
+            @RequestParam Integer minRides
+    ) {
+        return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
+        );
+    }
 }
