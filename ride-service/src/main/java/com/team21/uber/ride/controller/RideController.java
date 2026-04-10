@@ -30,6 +30,11 @@ public class RideController {
             @RequestParam String value) {
         return ResponseEntity.ok(rideService.filterByMetadata(key, value));
     }
+  
+    @PutMapping("/{id}/complete")
+    public ResponseEntity<Ride> completeRide(@PathVariable Long id) {
+        return ResponseEntity.ok(rideService.completeRide(id));
+    }
 
     // ── Ride CRUD ──────────────────────────────────────────
 

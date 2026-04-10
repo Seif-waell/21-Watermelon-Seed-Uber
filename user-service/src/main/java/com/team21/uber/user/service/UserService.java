@@ -1,20 +1,24 @@
 package com.team21.uber.user.service;
 
-import com.team21.uber.ride.model.RideStatus;
-import com.team21.uber.user.dto.SavedAddressDTO;
-import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
-import com.team21.uber.user.model.SavedAddress;
-import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.UserRepository;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.List;
+import com.team21.uber.ride.model.RideStatus;
+import com.team21.uber.user.dto.TopRiderDTO;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.dto.SavedAddressDTO;
+import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.SavedAddressRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.user.dto.UserRideSummaryDTO;
+import java.time.LocalDateTime;
 import com.team21.uber.ride.repository.RideRepository;
-
-import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
@@ -24,7 +28,6 @@ public class UserService {
     private final SavedAddressRepository savedAddressRepository;
     private final RideRepository rideRepository;
 
-    // FIX: Added missing rideRepository parameter to the constructor
     public UserService(UserRepository userRepository,
                        SavedAddressRepository savedAddressRepository,
                        RideRepository rideRepository) {
@@ -32,6 +35,39 @@ public class UserService {
         this.savedAddressRepository = savedAddressRepository;
         this.rideRepository = rideRepository;
     }
+
+    public List<User> searchUsers(String name, String email, Role role) {
+        if (isEmptyOrSpaces(name))  name = null;
+        if (isEmptyOrSpaces(email)) email = null;
+
+        if (name == null && email == null && role == null) {
+            return new ArrayList<>();
+        }
+        String nameinlowercase;
+        String emailinlowercase;
+        if (name == null){
+            nameinlowercase = null;
+        }
+        else{
+            nameinlowercase = "%"+ name.toLowerCase()+"%";
+        }
+        if (email == null){
+            emailinlowercase = null;
+        }
+        else{
+            emailinlowercase = "%"+ email.toLowerCase()+"%";
+        }
+
+        return userRepository.searchUsers(nameinlowercase, emailinlowercase, role);
+    }
+
+    private boolean isEmptyOrSpaces(String value) {
+        if (value == null) return true;
+        return value.trim().length() == 0;
+    }
+
+    // FIX: Added missing rideRepository parameter to the constructor
+
 
     // ── CRUD ────────────────────────────────────────────────────────────────
 
@@ -116,5 +152,60 @@ public class UserService {
 
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
+    }
+    public List<User> getUsersByLanguageAndMinRides(String lang, Integer minRides) {
+        if (lang == null || lang.trim().isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "lang must not be blank"
+            );
+        }
+        if (minRides == null) {
+            minRides = 0;
+        }
+        return userRepository.findUsersByLanguageAndMinCompletedRides(
+                lang.trim(),
+                minRides
+        );
+    }
+
+
+    public UserRideSummaryDTO getUserRideSummary(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
+
+        if (results == null || results.isEmpty()) {
+            return new UserRideSummaryDTO(user.getId(), user.getName(), 0, 0, 0, 0.0, 0.0);
+        }
+
+        Object[] result = results.get(0);
+
+        return new UserRideSummaryDTO(
+                ((Number) result[0]).longValue(),
+                (String) result[1],
+                ((Number) result[2]).intValue(),
+                ((Number) result[3]).intValue(),
+                ((Number) result[4]).intValue(),
+                ((Number) result[5]).doubleValue(),
+                ((Number) result[6]).doubleValue()
+        );}
+
+    public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "startDate must not be after endDate");
+        }
+
+        List<Object[]> results = userRepository.findTopRidersBySpending(startDate, endDate, limit);
+
+        return results.stream().map(row -> new TopRiderDTO(
+                ((Number) row[0]).longValue(),    // userId
+                (String) row[1],                  // name
+                ((Number) row[2]).doubleValue(),   // totalSpent
+                ((Number) row[3]).longValue()      // rideCount
+        )).collect(Collectors.toList());
     }
 }
