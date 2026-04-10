@@ -44,5 +44,164 @@ public class UserService {
     private boolean isEmptyOrSpaces(String value) {
         if (value == null) return true;
         return value.trim().length() == 0;
+import com.team21.uber.ride.model.RideStatus;
+import com.team21.uber.user.dto.TopRiderDTO;
+import com.team21.uber.user.dto.UserProfileDTO;
+import com.team21.uber.user.dto.SavedAddressDTO;
+import com.team21.uber.user.model.UserStatus;
+import com.team21.uber.user.repository.UserRepository;
+import com.team21.uber.user.repository.SavedAddressRepository;
+import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.user.dto.UserRideSummaryDTO;
+import com.team21.uber.user.model.User;
+import java.time.LocalDateTime;
+
+import com.team21.uber.ride.repository.RideRepository;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+@Service
+public class UserService {
+
+    private final UserRepository userRepository;
+    private final SavedAddressRepository savedAddressRepository;
+    private final RideRepository rideRepository;
+
+    // FIX: Added missing rideRepository parameter to the constructor
+    public UserService(UserRepository userRepository,
+                       SavedAddressRepository savedAddressRepository,
+                       RideRepository rideRepository) {
+        this.userRepository = userRepository;
+        this.savedAddressRepository = savedAddressRepository;
+        this.rideRepository = rideRepository;
+    }
+
+
+    // ── CRUD ────────────────────────────────────────────────────────────────
+
+    public User createUser(User user) {
+        return userRepository.save(user);
+    }
+
+    public User getUserById(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+    }
+
+    public List<User> getAllUsers() {
+        return userRepository.findAll();
+    }
+
+    public User updateUser(Long id, User updated) {
+        User user = getUserById(id);
+        user.setName(updated.getName());
+        user.setEmail(updated.getEmail());
+        user.setPhone(updated.getPhone());
+        user.setRole(updated.getRole());
+        user.setStatus(updated.getStatus());
+        user.setPreferences(updated.getPreferences());
+        return userRepository.save(user);
+    }
+
+    public void deleteUser(Long id) {
+        userRepository.deleteById(id);
+    }
+
+    // S1-F8: Get User Profile with Addresses
+    public UserProfileDTO getUserProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        List<SavedAddressDTO> addressDTOs = user.getSavedAddresses()
+                .stream()
+                .map(addr -> new SavedAddressDTO(
+                        addr.getId(),
+                        addr.getLabel(),
+                        addr.getAddress(),
+                        addr.getLatitude(),
+                        addr.getLongitude(),
+                        addr.getIsDefault(),
+                        addr.getMetadata()
+                ))
+                .collect(Collectors.toList());
+
+        return new UserProfileDTO(
+                user.getId(),
+                user.getName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getPreferences(),
+                addressDTOs,
+                addressDTOs.size()
+        );
+    }
+
+    @Transactional
+    public User deactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"
+                ));
+
+        List<RideStatus> activeStatuses = List.of(
+                RideStatus.REQUESTED,
+                RideStatus.ACCEPTED,
+                RideStatus.IN_PROGRESS
+        );
+
+        boolean hasActiveRides = rideRepository.existsByUserIdAndStatusIn(id, activeStatuses);
+
+        if (hasActiveRides) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "User has active rides"
+            );
+        }
+
+        user.setStatus(UserStatus.DEACTIVATED);
+        return userRepository.save(user);
+    }
+
+    public UserRideSummaryDTO getUserRideSummary(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
+
+        if (results == null || results.isEmpty()) {
+            return new UserRideSummaryDTO(user.getId(), user.getName(), 0, 0, 0, 0.0, 0.0);
+        }
+
+        Object[] result = results.get(0);
+
+        return new UserRideSummaryDTO(
+                ((Number) result[0]).longValue(),
+                (String) result[1],
+                ((Number) result[2]).intValue(),
+                ((Number) result[3]).intValue(),
+                ((Number) result[4]).intValue(),
+                ((Number) result[5]).doubleValue(),
+                ((Number) result[6]).doubleValue()
+        );}
+
+    public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "startDate must not be after endDate");
+        }
+
+        List<Object[]> results = userRepository.findTopRidersBySpending(startDate, endDate, limit);
+
+        return results.stream().map(row -> new TopRiderDTO(
+                ((Number) row[0]).longValue(),    // userId
+                (String) row[1],                  // name
+                ((Number) row[2]).doubleValue(),   // totalSpent
+                ((Number) row[3]).longValue()      // rideCount
+        )).collect(Collectors.toList());
     }
 }

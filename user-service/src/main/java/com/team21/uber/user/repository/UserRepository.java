@@ -24,3 +24,43 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("role") Role role
     );
 }
+import java.time.LocalDateTime;
+import java.util.List;
+
+public interface UserRepository extends JpaRepository<User, Long> {
+
+    @Query(value = """
+        SELECT 
+            u.id,
+            u.name,
+            COUNT(r.id) AS totalRides,
+            SUM(CASE WHEN r.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completedRides,
+            SUM(CASE WHEN r.status = 'CANCELLED' THEN 1 ELSE 0 END) AS cancelledRides,
+            COALESCE(SUM(CASE WHEN r.status = 'COMPLETED' THEN r.fare ELSE 0 END), 0) AS totalSpent,
+            COALESCE(AVG(CASE WHEN r.status = 'COMPLETED' THEN r.fare END), 0) AS averageFare
+        FROM users u
+        LEFT JOIN rides r ON r.user_id = u.id
+        WHERE u.id = :userId
+        GROUP BY u.id, u.name
+        """, nativeQuery = true)
+    List<Object[]> getRideSummaryByUserId(@Param("userId") Long userId);
+
+    @Query(value = """
+        SELECT u.id, u.name, 
+               COALESCE(SUM(r.fare), 0) AS total_spent,
+               COUNT(r.id) AS ride_count
+        FROM users u
+        LEFT JOIN rides r 
+            ON r.user_id = u.id
+            AND r.status = 'COMPLETED'
+            AND r.requested_at BETWEEN :startDate AND :endDate
+        GROUP BY u.id, u.name
+        ORDER BY total_spent DESC
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<Object[]> findTopRidersBySpending(
+            @Param("startDate") LocalDateTime startDate,
+            @Param("endDate") LocalDateTime endDate,
+            @Param("limit") int limit
+    );
+}
