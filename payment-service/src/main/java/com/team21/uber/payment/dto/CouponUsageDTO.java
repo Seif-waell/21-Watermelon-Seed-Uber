@@ -2,6 +2,8 @@ package com.team21.uber.payment.dto;
 
 import com.team21.uber.payment.model.DiscountType;
 
+import java.time.LocalDateTime;
+
 public class CouponUsageDTO {
     private Long couponId;
     private String code;
@@ -13,7 +15,7 @@ public class CouponUsageDTO {
     private Boolean expired;
 
     public CouponUsageDTO(Long couponId, String code, DiscountType discountType, Double discountValue,
-                          Integer timesUsed, Double totalDiscountGiven, Boolean active, Boolean expired) {
+                          Integer timesUsed, Double totalDiscountGiven, Boolean active, LocalDateTime expiryDate) {
         this.couponId = couponId;
         this.code = code;
         this.discountType = discountType;
@@ -21,7 +23,7 @@ public class CouponUsageDTO {
         this.timesUsed = timesUsed;
         this.totalDiscountGiven = totalDiscountGiven;
         this.active = active;
-        this.expired = expired;
+        this.expired = expiryDate != null && expiryDate.isBefore(LocalDateTime.now());
     }
 
     public Long getCouponId() { return couponId; }
