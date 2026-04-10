@@ -57,7 +57,7 @@ public class PaymentService {
     }
 
     @Transactional
-    public Payment processRefund(Long id, String reason){
+    public Payment processRefund(Long id, String reason) {
         Payment payment = paymentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
 
@@ -75,6 +75,7 @@ public class PaymentService {
         payment.setTransactionDetails(details);
 
         return paymentRepository.save(payment);
+    }
     public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
