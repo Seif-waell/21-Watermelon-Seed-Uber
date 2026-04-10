@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.user.dto.UserRideSummaryDTO;
 import com.team21.uber.user.model.User;
 import java.time.LocalDateTime;
 
@@ -33,6 +34,9 @@ public class UserService {
         this.userRepository = userRepository;
         this.savedAddressRepository = savedAddressRepository;
         this.rideRepository = rideRepository;
+    }
+    public User createUser(User user) {
+        return userRepository.save(user);
     }
 
     // ── CRUD ────────────────────────────────────────────────────────────────
@@ -119,6 +123,28 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
+
+    public UserRideSummaryDTO getUserRideSummary(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
+
+        if (results == null || results.isEmpty()) {
+            return new UserRideSummaryDTO(user.getId(), user.getName(), 0, 0, 0, 0.0, 0.0);
+        }
+
+        Object[] result = results.get(0);
+
+        return new UserRideSummaryDTO(
+                ((Number) result[0]).longValue(),
+                (String) result[1],
+                ((Number) result[2]).intValue(),
+                ((Number) result[3]).intValue(),
+                ((Number) result[4]).intValue(),
+                ((Number) result[5]).doubleValue(),
+                ((Number) result[6]).doubleValue()
+        );
 
     public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
 
