@@ -2,14 +2,18 @@ package com.team21.uber.payment.service;
 
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.model.Payment;
+import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -77,4 +81,29 @@ public class PaymentService {
         return new UserPaymentSummaryDTO(userId, totalPayment, totalAmount, methodBreakdown);
 
     }
+  
+    @Transactional
+    public Payment processRefund(Long id, String reason) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        if (payment.getStatus() != PaymentStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only COMPLETED payments can be refunded");
+        }
+
+        payment.setStatus(PaymentStatus.REFUNDED);
+
+        Map<String, Object> details = payment.getTransactionDetails();
+        if (details == null) details = new HashMap<>();
+        details.put("refundReason", reason);
+        details.put("refundedAt", LocalDateTime.now().toString());
+        payment.setTransactionDetails(details);
+
+        return paymentRepository.save(payment);
+    }
+    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
+        return paymentRepository.searchByStatusAndDateRange(status, start, end);
+    }
+
 }

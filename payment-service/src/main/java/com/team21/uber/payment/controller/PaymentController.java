@@ -3,11 +3,14 @@ package com.team21.uber.payment.controller;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/payments")
@@ -48,5 +51,20 @@ public class PaymentController {
     @GetMapping("/user/{userId}/summary")
     public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
         return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
+    }
+  
+    @PutMapping("/{id}/refund")
+    public ResponseEntity<Payment> refund(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(paymentService.processRefund(id, body.get("reason")));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<Payment>> search (
+            @RequestParam(required = false) String status,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime endDate){
+        return ResponseEntity.ok(paymentService.searchPayments(status, startDate, endDate));
     }
 }
