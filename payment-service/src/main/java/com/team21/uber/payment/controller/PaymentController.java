@@ -1,11 +1,15 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -42,5 +46,14 @@ public class PaymentController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         paymentService.deletePayment(id);
         return ResponseEntity.noContent().build();
+    }
+    // GET /api/payments/reports/revenue?startDate=...&endDate=...
+    @GetMapping("/reports/revenue")
+    public ResponseEntity<RevenueReportDTO> getRevenueReport(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+
+        RevenueReportDTO report = paymentService.getRevenueReport(startDate, endDate);
+        return ResponseEntity.ok(report);
     }
 }
