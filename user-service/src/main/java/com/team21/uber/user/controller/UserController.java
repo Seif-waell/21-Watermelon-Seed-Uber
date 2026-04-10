@@ -19,4 +19,9 @@ public class UserController {
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
     }
+
+    @PutMapping("/{userId}/addresses/{addressId}/default")
+    public User setDefaultSavedAddress(@PathVariable Long userId, @PathVariable Long addressId){
+        return userService.setDefaultSavedAddress(userId,addressId);
+    }
 }
