@@ -1,5 +1,6 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -47,6 +48,11 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
+    @GetMapping("/user/{userId}/summary")
+    public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
+        return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
+    }
+  
     @PutMapping("/{id}/refund")
     public ResponseEntity<Payment> refund(
             @PathVariable Long id,

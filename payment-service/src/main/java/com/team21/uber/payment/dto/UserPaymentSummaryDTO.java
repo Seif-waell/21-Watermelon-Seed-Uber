@@ -3,6 +3,7 @@ package com.team21.uber.payment.dto;
 import java.util.Map;
 
 public class UserPaymentSummaryDTO {
+
     private Long userId;
     private Integer totalPayments;
     private Double totalAmount;

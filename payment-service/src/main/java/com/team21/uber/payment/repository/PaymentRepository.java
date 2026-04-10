@@ -11,6 +11,18 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
+
+    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
+    Long countUsersById(@Param("userId") Long userId);
+
+    @Query(value = """
+        SELECT method, COUNT(*) as count, SUM(amount) as total
+        FROM payments
+        WHERE user_id = :userId AND status = 'COMPLETED'
+        GROUP BY method
+        """, nativeQuery = true)
+    List<Object[]> getCompletedPaymentsByMethod(@Param("userId") Long userId);
+
     @Query(value = """
         SELECT * FROM payments
         WHERE created_at BETWEEN :start AND :end
