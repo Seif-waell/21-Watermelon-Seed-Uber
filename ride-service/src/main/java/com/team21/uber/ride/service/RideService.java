@@ -33,6 +33,7 @@ public class RideService {
         return rideRepository.save(ride);
     }
 
+// ── S3-f4 ──────────────────────────────────────────
     @Transactional
     public Ride completeRide(Long id) {
         // 1. Find ride or 404
@@ -72,6 +73,15 @@ public class RideService {
         return saved;
     }
 
+  // ── S3-f5 ──────────────────────────────────────────
+
+    public List<Ride> filterByMetadata(String key, String value) {
+        if (key == null || key.isBlank() || value == null || value.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
+        }
+        return rideRepository.findByMetadataField(key, value);
+    }
+  
     // ── Ride CRUD ──────────────────────────────────────────
 
     public Ride createRide(Ride ride) {

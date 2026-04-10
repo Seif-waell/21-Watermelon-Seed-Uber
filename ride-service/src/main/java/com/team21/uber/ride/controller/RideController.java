@@ -23,6 +23,14 @@ public class RideController {
     public Ride updateRideStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return rideService.updateRideStatus(id, body.get("status"));
     }
+    // ── S3-f5 ──────────────────────────────────────────
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<Ride>> filterByMetadata(
+            @RequestParam String key,
+            @RequestParam String value) {
+        return ResponseEntity.ok(rideService.filterByMetadata(key, value));
+    }
+  
     @PutMapping("/{id}/complete")
     public ResponseEntity<Ride> completeRide(@PathVariable Long id) {
         return ResponseEntity.ok(rideService.completeRide(id));
