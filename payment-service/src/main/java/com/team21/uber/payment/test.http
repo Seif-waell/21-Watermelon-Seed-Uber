@@ -1,3 +1,4 @@
+### Create a completed payment
 ### Setup: Create payment 1 - COMPLETED March 10
 POST http://localhost:8080/api/payments
 Content-Type: application/json
@@ -13,6 +14,7 @@ Content-Type: application/json
 
 ###
 
+### Create a pending payment
 ### Setup: Create payment 2 - COMPLETED March 20
 POST http://localhost:8080/api/payments
 Content-Type: application/json
@@ -20,6 +22,15 @@ Content-Type: application/json
 {
   "rideId": 2,
   "userId": 1,
+  "amount": 50.0,
+  "method": "CASH",
+  "status": "PENDING",
+  "createdAt": "2026-03-12T10:00:00"
+}
+
+###
+
+### Create a failed payment
   "amount": 120.0,
   "method": "WALLET",
   "status": "COMPLETED",
@@ -35,6 +46,66 @@ Content-Type: application/json
 {
   "rideId": 3,
   "userId": 2,
+  "amount": 70.0,
+  "method": "WALLET",
+  "status": "FAILED",
+  "createdAt": "2026-03-14T11:00:00"
+}
+
+###
+
+###  Refund the completed payment - expect 200, status=REFUNDED
+PUT http://localhost:8080/api/payments/6/refund
+Content-Type: application/json
+
+{
+  "reason": "driver no show"
+}
+
+###
+
+### Try refunding again - expect 400 (already REFUNDED)
+PUT http://localhost:8080/api/payments/6/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Try refunding a pending payment - expect 400
+PUT http://localhost:8080/api/payments/7/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Try refunding a failed payment - expect 400
+PUT http://localhost:8080/api/payments/8/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Non-existent payment - expect 404
+PUT http://localhost:8080/api/payments/999/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Get the refunded payment
+GET http://localhost:8080/api/payments/6
   "amount": 60.0,
   "method": "CREDIT_CARD",
   "status": "REFUNDED",
