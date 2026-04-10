@@ -1,9 +1,8 @@
 package com.team21.uber.user.service;
 
 import com.team21.uber.ride.model.RideStatus;
-import com.team21.uber.user.dto.TopRiderDTO;
-import com.team21.uber.user.dto.UserProfileDTO;
-import com.team21.uber.user.dto.SavedAddressDTO;
+
+import com.team21.uber.user.dto.UserRideSummaryDTO;
 import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.UserRepository;
 import com.team21.uber.user.repository.SavedAddressRepository;
@@ -65,35 +64,28 @@ public class UserService {
         userRepository.deleteById(id);
     }
 
-    // S1-F8: Get User Profile with Addresses
-    public UserProfileDTO getUserProfile(Long userId) {
+    // S1-F3
+    public UserRideSummaryDTO getUserRideSummary(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
 
-        List<SavedAddressDTO> addressDTOs = user.getSavedAddresses()
-                .stream()
-                .map(addr -> new SavedAddressDTO(
-                        addr.getId(),
-                        addr.getLabel(),
-                        addr.getAddress(),
-                        addr.getLatitude(),
-                        addr.getLongitude(),
-                        addr.getIsDefault(),
-                        addr.getMetadata()
-                ))
-                .collect(Collectors.toList());
+        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
 
-        return new UserProfileDTO(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getPreferences(),
-                addressDTOs,
-                addressDTOs.size()
-        );
-    }
+        if (results == null || results.isEmpty()) {
+            return new UserRideSummaryDTO(user.getId(), user.getName(), 0, 0, 0, 0.0, 0.0);
+        }
 
+        Object[] result = results.get(0);
+
+        return new UserRideSummaryDTO(
+                ((Number) result[0]).longValue(),
+                (String) result[1],
+                ((Number) result[2]).intValue(),
+                ((Number) result[3]).intValue(),
+                ((Number) result[4]).intValue(),
+                ((Number) result[5]).doubleValue(),
+                ((Number) result[6]).doubleValue()
+        );}
     @Transactional
     public User deactivateUser(Long id) {
         User user = userRepository.findById(id)
@@ -120,20 +112,5 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
 
-        if (startDate.isAfter(endDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "startDate must not be after endDate");
-        }
-
-        List<Object[]> results = userRepository.findTopRidersBySpending(startDate, endDate, limit);
-
-        return results.stream().map(row -> new TopRiderDTO(
-                ((Number) row[0]).longValue(),    // userId
-                (String) row[1],                  // name
-                ((Number) row[2]).doubleValue(),   // totalSpent
-                ((Number) row[3]).longValue()      // rideCount
-        )).collect(Collectors.toList());
-    }
 }
