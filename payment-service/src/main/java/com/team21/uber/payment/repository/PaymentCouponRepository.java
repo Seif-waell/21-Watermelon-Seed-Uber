@@ -8,4 +8,6 @@ import java.util.Optional;
 
 public interface PaymentCouponRepository extends JpaRepository<PaymentCoupon, Long> {
 
+    // for dup check
+    boolean existsByPaymentIdAndCouponId(Long paymentId, Long couponId);
 }

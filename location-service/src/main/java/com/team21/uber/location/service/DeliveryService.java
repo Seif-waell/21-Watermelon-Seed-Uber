@@ -1,0 +1,166 @@
+package com.team21.uber.location.service;
+
+import com.team21.uber.location.dto.DeliveryRequest;
+import com.team21.uber.location.dto.DeliveryResponse;
+import com.team21.uber.location.dto.NearbyDeliveryDTO;
+import com.team21.uber.location.exception.BadRequestException;
+import com.team21.uber.location.exception.ResourceNotFoundException;
+import com.team21.uber.location.model.Delivery;
+import com.team21.uber.location.repository.DeliveryRepository;
+import jakarta.transaction.Transactional;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+@Service
+public class DeliveryService {
+
+    private static final String AVAILABLE_STATUS = "AVAILABLE";
+
+    private final DeliveryRepository deliveryRepository;
+
+    public DeliveryService(DeliveryRepository deliveryRepository) {
+        this.deliveryRepository = deliveryRepository;
+    }
+
+    public List<DeliveryResponse> getAllDeliveries() {
+        return deliveryRepository.findAll(Sort.by(Sort.Direction.DESC, "timestamp"))
+                .stream()
+                .map(DeliveryResponse::fromEntity)
+                .toList();
+    }
+
+    public DeliveryResponse getDelivery(Long id) {
+        return DeliveryResponse.fromEntity(findDelivery(id));
+    }
+
+    @Transactional
+    public DeliveryResponse createDeliveryForDriver(Long driverId, DeliveryRequest request) {
+        validateDriverId(driverId);
+        ensureDriverExists(driverId);
+        validateRequest(request);
+
+        Delivery delivery = new Delivery();
+        applyRequest(delivery, driverId, request, false);
+        return DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+    }
+
+    @Transactional
+    public DeliveryResponse updateDelivery(Long id, DeliveryRequest request) {
+        validateRequest(request);
+        Delivery delivery = findDelivery(id);
+        applyRequest(delivery, delivery.getDriverId(), request, true);
+        return DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+    }
+
+    @Transactional
+    public void deleteDelivery(Long id) {
+        deliveryRepository.delete(findDelivery(id));
+    }
+
+    public DeliveryResponse getLatestDelivery(Long driverId) {
+        validateDriverId(driverId);
+        ensureDriverExists(driverId);
+        Delivery delivery = deliveryRepository.findTopByDriverIdOrderByTimestampDesc(driverId)
+                .orElseThrow(() -> new ResourceNotFoundException("No locations found for driver id: " + driverId));
+        return DeliveryResponse.fromEntity(delivery);
+    }
+
+    public List<NearbyDeliveryDTO> findNearbyDeliveries(double latitude, double longitude, double radiusKm) {
+        validateCoordinates(latitude, longitude);
+        if (radiusKm < 0) {
+            throw new BadRequestException("radiusKm must be greater than or equal to 0");
+        }
+
+        return latestLocationsByDriver(deliveryRepository.findAllByOrderByTimestampDesc())
+                .stream()
+                .filter(location -> AVAILABLE_STATUS.equalsIgnoreCase(deliveryRepository.findDriverStatus(location.getDriverId())))
+                .map(location -> toNearbyDto(location, calculateDistanceKm(latitude, longitude, location.getLatitude(), location.getLongitude())))
+                .filter(location -> location.getDistanceKm() <= radiusKm)
+                .sorted(Comparator.comparing(NearbyDeliveryDTO::getDistanceKm))
+                .toList();
+    }
+
+    private Delivery findDelivery(Long id) {
+        return deliveryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Location not found with id: " + id));
+    }
+
+    private void applyRequest(Delivery delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata) {
+        delivery.setDriverId(driverId);
+        delivery.setLatitude(request.getLatitude());
+        delivery.setLongitude(request.getLongitude());
+        if (request.getMetadata() != null) {
+            delivery.setMetadata(copyMetadata(request.getMetadata()));
+        } else if (!preserveExistingMetadata || delivery.getMetadata() == null) {
+            delivery.setMetadata(new HashMap<>());
+        }
+    }
+
+    private void validateDriverId(Long driverId) {
+        if (driverId == null || driverId <= 0) {
+            throw new BadRequestException("driverId must be a positive number");
+        }
+    }
+
+    private void ensureDriverExists(Long driverId) {
+        if (!deliveryRepository.driverExists(driverId)) {
+            throw new ResourceNotFoundException("Driver not found with id: " + driverId);
+        }
+    }
+
+    private void validateRequest(DeliveryRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Request body is required");
+        }
+        if (request.getLatitude() == null || request.getLongitude() == null) {
+            throw new BadRequestException("latitude and longitude are required");
+        }
+        validateCoordinates(request.getLatitude(), request.getLongitude());
+    }
+
+    private void validateCoordinates(double latitude, double longitude) {
+        if (latitude < -90 || latitude > 90) {
+            throw new BadRequestException("Latitude must be between -90 and 90");
+        }
+        if (longitude < -180 || longitude > 180) {
+            throw new BadRequestException("Longitude must be between -180 and 180");
+        }
+    }
+
+    private Map<String, Object> copyMetadata(Map<String, Object> metadata) {
+        return metadata == null ? new HashMap<>() : new HashMap<>(metadata);
+    }
+
+    private double calculateDistanceKm(double sourceLatitude, double sourceLongitude, double targetLatitude, double targetLongitude) {
+        double latDifference = targetLatitude - sourceLatitude;
+        double lonDifference = targetLongitude - sourceLongitude;
+        return Math.sqrt((latDifference * latDifference) + (lonDifference * lonDifference)) * 111;
+    }
+
+    private NearbyDeliveryDTO toNearbyDto(Delivery delivery, double distanceKm) {
+        NearbyDeliveryDTO dto = new NearbyDeliveryDTO();
+        dto.setDriverId(delivery.getDriverId());
+        dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
+        dto.setLatitude(delivery.getLatitude());
+        dto.setLongitude(delivery.getLongitude());
+        dto.setDistanceKm(distanceKm);
+        return dto;
+    }
+
+    private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
+        Map<Long, Delivery> latestByDriver = new LinkedHashMap<>();
+        for (Delivery location : locations) {
+            if (location.getDriverId() != null && !latestByDriver.containsKey(location.getDriverId())) {
+                latestByDriver.put(location.getDriverId(), location);
+            }
+        }
+        return latestByDriver.values().stream().filter(Objects::nonNull).toList();
+    }
+}
