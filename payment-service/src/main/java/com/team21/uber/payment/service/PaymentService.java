@@ -75,6 +75,8 @@ public class PaymentService {
         payment.setTransactionDetails(details);
 
         return paymentRepository.save(payment);
+    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
+        return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
 
 }

@@ -11,4 +11,14 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
+    @Query(value = """
+        SELECT * FROM payments
+        WHERE created_at BETWEEN :start AND :end
+        AND (:status IS NULL OR status = :status)
+        ORDER BY created_at DESC
+        """, nativeQuery = true)
+    List<Payment> searchByStatusAndDateRange(
+            @Param("status") String status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
 }
