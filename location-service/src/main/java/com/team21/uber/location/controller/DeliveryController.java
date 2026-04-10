@@ -1,8 +1,6 @@
 package com.team21.uber.location.controller;
 
-import com.team21.uber.location.dto.DeliveryRequest;
-import com.team21.uber.location.dto.DeliveryResponse;
-import com.team21.uber.location.dto.NearbyDeliveryDTO;
+import com.team21.uber.location.dto.*;
 import com.team21.uber.location.service.DeliveryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -65,4 +63,10 @@ public class DeliveryController {
                                                                        @RequestParam double radiusKm) {
         return ResponseEntity.ok(deliveryService.findNearbyDeliveries(lat, lon, radiusKm));
     }
+
+    @PostMapping("/batch")
+    public ResponseEntity<BatchDeliveryResponse> createBatch(@RequestBody BatchDeliveryUpdateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(deliveryService.createBatch(request));
+    }
+
 }

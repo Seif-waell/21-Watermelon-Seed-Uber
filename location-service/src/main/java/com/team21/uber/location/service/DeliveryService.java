@@ -3,6 +3,8 @@ package com.team21.uber.location.service;
 import com.team21.uber.location.dto.DeliveryRequest;
 import com.team21.uber.location.dto.DeliveryResponse;
 import com.team21.uber.location.dto.NearbyDeliveryDTO;
+import com.team21.uber.location.dto.BatchDeliveryResponse;
+import com.team21.uber.location.dto.BatchDeliveryUpdateRequest;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
 import com.team21.uber.location.model.Delivery;
@@ -11,12 +13,8 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.time.LocalDateTime;
+import java.util.*;
 
 @Service
 public class DeliveryService {
@@ -103,6 +101,31 @@ public class DeliveryService {
         }
     }
 
+    private void applyRequest(Delivery delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata, LocalDateTime timestamp) {
+        delivery.setDriverId(driverId);
+        delivery.setLatitude(request.getLatitude());
+        delivery.setLongitude(request.getLongitude());
+        delivery.setTimestamp(timestamp);
+        if (request.getMetadata() != null) {
+            delivery.setMetadata(copyMetadata(request.getMetadata()));
+        } else if (!preserveExistingMetadata || delivery.getMetadata() == null) {
+            delivery.setMetadata(new HashMap<>());
+        }
+    }
+
+    private void validateLocationRequest(DeliveryRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Request body is required");
+        }
+
+        if (request.getLatitude() == null || request.getLongitude() == null) {
+            throw new BadRequestException("latitude and longitude are required");
+        }
+        validateCoordinates(request.getLatitude(), request.getLongitude());
+    }
+
+
+
     private void validateDriverId(Long driverId) {
         if (driverId == null || driverId <= 0) {
             throw new BadRequestException("driverId must be a positive number");
@@ -153,7 +176,36 @@ public class DeliveryService {
         dto.setDistanceKm(distanceKm);
         return dto;
     }
+    @Transactional
+    public BatchDeliveryResponse createBatch(BatchDeliveryUpdateRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Request body is required");
+        }
 
+        validateDriverId(request.getDriverId());
+        ensureDriverExists(request.getDriverId());
+
+        if (request.getLocations() == null || request.getLocations().isEmpty()) {
+            throw new BadRequestException("At least one location point is required");
+        }
+
+        List<DeliveryResponse> savedLocations = new ArrayList<>();
+        LocalDateTime baseTimestamp = LocalDateTime.now();
+
+        for (int index = 0; index < request.getLocations().size(); index++) {
+            DeliveryRequest update = request.getLocations().get(index);
+            validateLocationRequest(update);
+
+            Delivery delivery = new Delivery();
+            applyRequest(delivery, request.getDriverId(), update, false, baseTimestamp.plusSeconds(index));
+            savedLocations.add(DeliveryResponse.fromEntity(deliveryRepository.save(delivery)));
+        }
+
+        BatchDeliveryResponse response = new BatchDeliveryResponse();
+        response.setCount(savedLocations.size());
+        response.setLocations(savedLocations);
+        return response;
+    }
     private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
         Map<Long, Delivery> latestByDriver = new LinkedHashMap<>();
         for (Delivery location : locations) {
