@@ -2,7 +2,9 @@ package com.team21.uber.user.service;
 
 import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.user.model.UserStatus;
+import com.team21.uber.user.model.SavedAddress;
 import com.team21.uber.user.repository.UserRepository;
+import com.team21.uber.user.repository.SavedAddressRepository;
 import com.team21.uber.ride.repository.RideRepository;
 import com.team21.uber.user.model.User;
 import jakarta.transaction.Transactional;
@@ -18,10 +20,13 @@ import java.util.Map;
 public class UserService {
     private final UserRepository userRepository;
     private final RideRepository rideRepository;
+    private final SavedAddressRepository addressRepository;
 
-    public UserService(UserRepository repo, RideRepository rideRepository) {
+    public UserService(UserRepository repo, RideRepository rideRepository, SavedAddressRepository addressRepository) {
         userRepository = repo;
         this.rideRepository = rideRepository;
+        this.addressRepository = addressRepository;
+
     }
     @Transactional
     public User deactivateUser(Long id) {
@@ -65,5 +70,24 @@ public class UserService {
         }).toList();
 
         return filtered;
+    }
+    @Transactional
+    public User setDefaultSavedAddress(Long userId, Long addressId){
+        SavedAddress address = addressRepository.findById(addressId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not Found"));
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not Found"));
+
+        Long addressOwnerId = address.getUser().getId();
+        if(!addressOwnerId.equals(userId)){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST," Address doesn’t belong to this User");
+        }
+
+        List<SavedAddress> allSavedAddresses = user.getSavedAddresses();
+        allSavedAddresses.forEach(addr -> addr.setDefault(addr.getId().equals(addressId)));
+        addressRepository.saveAll(allSavedAddresses);
+
+        return user;
     }
 }

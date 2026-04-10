@@ -24,4 +24,9 @@ public class UserController {
     public List<User> filterUsersByPref(@RequestParam String key, @RequestParam String value){
         return userService.filterUsersByPref(key,value);
     }
+
+    @PutMapping("/{userId}/addresses/{addressId}/default")
+    public User setDefaultSavedAddress(@PathVariable Long userId, @PathVariable Long addressId){
+        return userService.setDefaultSavedAddress(userId,addressId);
+    }
 }
