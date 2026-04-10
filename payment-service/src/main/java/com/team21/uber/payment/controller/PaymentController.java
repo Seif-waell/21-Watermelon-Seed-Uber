@@ -55,6 +55,8 @@ public class PaymentController {
             @PathVariable Long couponId) {
         PaymentDetailsDTO response = paymentService.applyCoupon(paymentId, couponId);
         return ResponseEntity.ok(response);
+    }
+
     @GetMapping("/user/{userId}/summary")
     public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
         return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
