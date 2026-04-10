@@ -1,5 +1,6 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
@@ -48,6 +49,12 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{paymentId}/coupons/{couponId}")
+    public ResponseEntity<PaymentDetailsDTO> applyCoupon(
+            @PathVariable Long paymentId,
+            @PathVariable Long couponId) {
+        PaymentDetailsDTO response = paymentService.applyCoupon(paymentId, couponId);
+        return ResponseEntity.ok(response);
     @GetMapping("/user/{userId}/summary")
     public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
         return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
