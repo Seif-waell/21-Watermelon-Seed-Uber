@@ -12,7 +12,6 @@ import com.team21.uber.payment.repository.PaymentRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -162,8 +161,6 @@ public class PaymentService {
     }
 
 
-    }
-
 
     public UserPaymentSummaryDTO getUserPaymentSummary(Long userId){
 
@@ -209,6 +206,7 @@ public class PaymentService {
 
         return paymentRepository.save(payment);
     }
+
     public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
