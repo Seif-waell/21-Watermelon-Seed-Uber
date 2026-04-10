@@ -89,7 +89,7 @@ public class SavedAddress {
         this.longitude = longitude;
     }
 
-    public Boolean getDefault() {
+    public Boolean getIsDefault() {
         return isDefault;
     }
 
@@ -120,4 +120,6 @@ public class SavedAddress {
     public void setUser(User user) {
         this.user = user;
     }
+
+
 }
