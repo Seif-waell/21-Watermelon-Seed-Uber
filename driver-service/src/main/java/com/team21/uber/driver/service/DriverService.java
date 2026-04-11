@@ -119,7 +119,7 @@ public class DriverService {
 
     // End of S2-F7
 
-    //Start of S2-F8
+    //Start of S2-F8 Verify driver document
     @Transactional
     public Driver verifyDriverDocument(Long driverId, Long documentId, Long verifiedBy) {
 

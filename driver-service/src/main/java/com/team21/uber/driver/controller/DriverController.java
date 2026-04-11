@@ -122,7 +122,7 @@ public class DriverController {
 
     // End of S2-F7
 
-    //start of S2-F8
+    //start of S2-F8 Verify driver document
     @PutMapping("/{driverId}/documents/{documentId}/verify")
     public Driver verifyDocument(
             @PathVariable Long driverId,
