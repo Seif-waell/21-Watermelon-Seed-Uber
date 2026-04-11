@@ -1,4 +1,5 @@
 package com.team21.uber.user.controller;
+
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
@@ -139,5 +140,9 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
         } catch (RuntimeException e) {
             return ResponseEntity.notFound().build();
         }
+    }
+    @GetMapping(value = "/preferences/search", params = {"key", "value"})
+    public List<User> filterUsersByPref(@RequestParam String key, @RequestParam String value){
+        return userService.filterUsersByPref(key,value);
     }
     }

@@ -21,9 +21,12 @@ import java.time.LocalDateTime;
 import com.team21.uber.ride.repository.RideRepository;
 import java.util.stream.Collectors;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
 @Service
 public class UserService {
-
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
     private final RideRepository rideRepository;
@@ -152,6 +155,24 @@ public class UserService {
 
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
+    }
+
+    public List<User> filterUsersByPref(String key, Object value){
+        if(key==null || value == null || key.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Key or value is blank");
+
+        List<User> allUsers = userRepository.findAll();
+        List<User> filtered= allUsers.stream().filter((user) -> {
+            Map<String, Object> prefs = user.getPreferences();
+
+            if (prefs == null || !prefs.containsKey(key)) {
+                return false;
+            }
+            Object userValue = prefs.get(key);
+            return userValue.toString().equals(value.toString());
+        }).toList();
+
+        return filtered;
     }
     public List<User> getUsersByLanguageAndMinRides(String lang, Integer minRides) {
         if (lang == null || lang.trim().isEmpty()) {
