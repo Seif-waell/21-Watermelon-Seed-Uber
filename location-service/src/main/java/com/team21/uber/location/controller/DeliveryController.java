@@ -88,5 +88,12 @@ public class DeliveryController {
         return ResponseEntity.ok(deliveryService.purgeOldDeliveries(olderThanDays));
     }
 
+    @GetMapping("/driver/{driverId}/summary")
+    public ResponseEntity<DeliveryPerformanceDTO> getDriverSummary(@PathVariable Long driverId,
+                                                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
+        return ResponseEntity.ok(deliveryService.getDriverSummary(driverId, startDate, endDate));
+    }
+
 
 }
