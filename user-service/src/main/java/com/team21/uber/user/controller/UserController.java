@@ -79,29 +79,29 @@ public class UserController {
     }
 
 
-@GetMapping("/reports/top-riders")
-public ResponseEntity<List<TopRiderDTO>> getTopRiders(
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
-        @RequestParam int limit) {
-    try {
-        return ResponseEntity.ok(userService.getTopRiders(
-                startDate.atStartOfDay(),
-                endDate.atTime(23, 59, 59),
-                limit));
-    } catch (ResponseStatusException e) {
-        throw e;
-    } catch (RuntimeException e) {
-        return ResponseEntity.badRequest().build();
+    @GetMapping("/reports/top-riders")
+    public ResponseEntity<List<TopRiderDTO>> getTopRiders(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam int limit) {
+        try {
+            return ResponseEntity.ok(userService.getTopRiders(
+                    startDate.atStartOfDay(),
+                    endDate.atTime(23, 59, 59),
+                    limit));
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
-}
 
     @PostMapping
     public ResponseEntity<User> createUser(@RequestBody User user) {
         return ResponseEntity.ok(userService.createUser(user));
     }
 
-//    @GetMapping("/{id}/ride-summary")
+    //    @GetMapping("/{id}/ride-summary")
 //    public ResponseEntity<UserRideSummaryDTO> getUserRideSummary(@PathVariable Long id) {
 //        try {
 //            return ResponseEntity.ok(userService.getUserRideSummary(id));
@@ -109,15 +109,15 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
 //            return ResponseEntity.notFound().build();
 //        }
 //    }
-        @GetMapping("/{id}/ride-summary")
-        public ResponseEntity<UserRideSummaryDTO> getUserRideSummary(@PathVariable Long id) {
-            try {
-                return ResponseEntity.ok(userService.getUserRideSummary(id));
-            } catch (Exception e) {
-                e.printStackTrace(); // 👈 ADD THIS
-                return ResponseEntity.notFound().build();
-            }
+    @GetMapping("/{id}/ride-summary")
+    public ResponseEntity<UserRideSummaryDTO> getUserRideSummary(@PathVariable Long id) {
+        try {
+            return ResponseEntity.ok(userService.getUserRideSummary(id));
+        } catch (Exception e) {
+            e.printStackTrace(); // 👈 ADD THIS
+            return ResponseEntity.notFound().build();
         }
+    }
     @GetMapping("/{id}")
     public ResponseEntity<User> getUserById(@PathVariable Long id) {
         try {
@@ -150,4 +150,13 @@ public ResponseEntity<List<TopRiderDTO>> getTopRiders(
     public User setDefaultSavedAddress(@PathVariable Long userId, @PathVariable Long addressId){
         return userService.setDefaultSavedAddress(userId,addressId);
     }
+
+    @PutMapping("/{id}/preferences")
+    public User updateUserPrefs(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> newPrefs){
+
+        return userService.updateUserPrefs(id, newPrefs);
     }
+}
+

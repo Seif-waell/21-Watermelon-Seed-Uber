@@ -31,6 +31,7 @@ import java.util.stream.Collectors;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class UserService {
@@ -45,7 +46,6 @@ public class UserService {
         this.savedAddressRepository = savedAddressRepository;
         this.rideRepository = rideRepository;
     }
-
     public List<User> searchUsers(String name, String email, Role role) {
         if (isEmptyOrSpaces(name))  name = null;
         if (isEmptyOrSpaces(email)) email = null;
@@ -253,6 +253,19 @@ public class UserService {
         allSavedAddresses.forEach(addr -> addr.setDefault(addr.getId().equals(addressId)));
         savedAddressRepository.saveAll(allSavedAddresses);
 
+        return user;
+    }
+
+    public User updateUserPrefs(Long id, Map<String, Object> newPrefs){
+        User user = userRepository.findById(id)
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "User not found"));
+
+        Map<String, Object> preference = user.getPreferences();
+        preference.putAll(newPrefs);
+        user.setPreferences(preference);
+        userRepository.save(user);
         return user;
     }
 }
