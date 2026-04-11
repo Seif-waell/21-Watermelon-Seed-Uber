@@ -1,7 +1,9 @@
 package com.team21.uber.location.repository;
 
+import com.team21.uber.location.model.Delivery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import jakarta.persistence.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -45,7 +47,46 @@ public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
                 .getResultList();
         return statuses.isEmpty() ? null : statuses.getFirst();
     }
+    @Override
+    public List<Delivery> searchByMetadata(String key, String operator, String value) {
+        String query = switch (operator.toLowerCase()) {
+            case "eq" -> """
+                    SELECT *
+                    FROM locations d
+                    WHERE d.metadata IS NOT NULL
+                      AND d.metadata ->> :key = :value
+                    ORDER BY d.timestamp DESC
+                    """;
+            case "gt" -> """
+                    SELECT *
+                    FROM locations d
+                    WHERE d.metadata IS NOT NULL
+                      AND CAST(d.metadata ->> :key AS DOUBLE PRECISION) > :numericValue
+                    ORDER BY d.timestamp DESC
+                    """;
+            case "lt" -> """
+                    SELECT *
+                    FROM locations d
+                    WHERE d.metadata IS NOT NULL
+                      AND CAST(d.metadata ->> :key AS DOUBLE PRECISION) < :numericValue
+                    ORDER BY d.timestamp DESC
+                    """;
+            default -> throw new IllegalArgumentException("Unsupported operator: " + operator);
+        };
 
+        Query nativeQuery = entityManager.createNativeQuery(query, Delivery.class);
+        nativeQuery.setParameter("key", key);
+
+        if ("eq".equalsIgnoreCase(operator)) {
+            nativeQuery.setParameter("value", value);
+        } else {
+            nativeQuery.setParameter("numericValue", Double.parseDouble(value));
+        }
+
+        @SuppressWarnings("unchecked")
+        List<Delivery> deliveries = nativeQuery.getResultList();
+        return deliveries;
+    }
     private boolean tableExists(String tableName) {
         Number count = (Number) entityManager.createNativeQuery("""
                         SELECT COUNT(*)

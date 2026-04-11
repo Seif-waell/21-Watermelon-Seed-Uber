@@ -4,37 +4,42 @@ import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
-
 import java.util.ArrayList;
 import java.util.List;
-import com.team21.uber.ride.model.RideStatus;
+import com.team21.uber.user.model.SavedAddress;
 import com.team21.uber.user.dto.TopRiderDTO;
 import com.team21.uber.user.dto.UserProfileDTO;
 import com.team21.uber.user.dto.SavedAddressDTO;
 import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.SavedAddressRepository;
+import com.team21.uber.user.repository.UserRepository;
+import com.team21.uber.user.model.User;
+import com.team21.uber.user.repository.SavedAddressRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import com.team21.uber.user.dto.UserRideSummaryDTO;
 import java.time.LocalDateTime;
-import com.team21.uber.ride.repository.RideRepository;
 import java.util.stream.Collectors;
+
+import java.util.List;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 @Service
 public class UserService {
-
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
-    private final RideRepository rideRepository;
 
-    public UserService(UserRepository userRepository,
-                       SavedAddressRepository savedAddressRepository,
-                       RideRepository rideRepository) {
-        this.userRepository = userRepository;
+    public UserService(UserRepository repo,  SavedAddressRepository savedAddressRepository) {
+        this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
-        this.rideRepository = rideRepository;
     }
+
 
     public List<User> searchUsers(String name, String email, Role role) {
         if (isEmptyOrSpaces(name))  name = null;
@@ -135,15 +140,9 @@ public class UserService {
                         HttpStatus.NOT_FOUND, "User not found"
                 ));
 
-        List<RideStatus> activeStatuses = List.of(
-                RideStatus.REQUESTED,
-                RideStatus.ACCEPTED,
-                RideStatus.IN_PROGRESS
-        );
+        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
 
-        boolean hasActiveRides = rideRepository.existsByUserIdAndStatusIn(id, activeStatuses);
-
-        if (hasActiveRides) {
+        if (activeRideCount != null && activeRideCount > 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "User has active rides"
@@ -153,6 +152,24 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         return userRepository.save(user);
     }
+
+    public List<User> filterUsersByPref(String key, Object value){
+        if(key==null || value == null || key.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Key or value is blank");
+
+        List<User> allUsers = userRepository.findAll();
+        List<User> filtered= allUsers.stream().filter((user) -> {
+            Map<String, Object> prefs = user.getPreferences();
+
+            if (prefs == null || !prefs.containsKey(key)) {
+                return false;
+            }
+            Object userValue = prefs.get(key);
+            return userValue.toString().equals(value.toString());
+        }).toList();
+
+        return filtered;
+    }
     public List<User> getUsersByLanguageAndMinRides(String lang, Integer minRides) {
         if (lang == null || lang.trim().isEmpty()) {
             throw new ResponseStatusException(
@@ -160,9 +177,11 @@ public class UserService {
                     "lang must not be blank"
             );
         }
+
         if (minRides == null) {
             minRides = 0;
         }
+
         return userRepository.findUsersByLanguageAndMinCompletedRides(
                 lang.trim(),
                 minRides
@@ -207,5 +226,37 @@ public class UserService {
                 ((Number) row[2]).doubleValue(),   // totalSpent
                 ((Number) row[3]).longValue()      // rideCount
         )).collect(Collectors.toList());
+    }
+    @Transactional
+    public User setDefaultSavedAddress(Long userId, Long addressId){
+        SavedAddress address = savedAddressRepository.findById(addressId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not Found"));
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not Found"));
+
+        Long addressOwnerId = address.getUser().getId();
+        if(!addressOwnerId.equals(userId)){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST," Address doesn’t belong to this User");
+        }
+
+        List<SavedAddress> allSavedAddresses = user.getSavedAddresses();
+        allSavedAddresses.forEach(addr -> addr.setDefault(addr.getId().equals(addressId)));
+        savedAddressRepository.saveAll(allSavedAddresses);
+
+        return user;
+    }
+
+    public User updateUserPrefs(Long id, Map<String, Object> newPrefs){
+        User user = userRepository.findById(id)
+                .orElseThrow(
+                        () -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND, "User not found"));
+
+        Map<String, Object> preference = user.getPreferences();
+        preference.putAll(newPrefs);
+        user.setPreferences(preference);
+        userRepository.save(user);
+        return user;
     }
 }
