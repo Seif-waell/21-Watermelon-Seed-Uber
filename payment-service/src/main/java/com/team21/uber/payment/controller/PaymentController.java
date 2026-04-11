@@ -2,21 +2,17 @@ package com.team21.uber.payment.controller;
 
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.PaymentRequestDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.RevenueReportDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
+
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
-import org.springframework.format.annotation.DateTimeFormat;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.time.LocalDate;
-import java.time.LocalDateTime;
+
 import java.util.List;
-import java.util.Map;
+
 
 @RestController
 @RequestMapping("/api/payments")
@@ -55,7 +51,6 @@ public class PaymentController {
     }
 
 
-    /// 🍉
     @PostMapping("/ride/{rideId}")
     public ResponseEntity<PaymentDetailsDTO> processPayment(
             @PathVariable Long rideId,
