@@ -27,7 +27,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("lang") String lang,
             @Param("minRides") Integer minRides
     );
-    ); // ✅ FIX HERE
 
     @Query("""
         SELECT u FROM User u
