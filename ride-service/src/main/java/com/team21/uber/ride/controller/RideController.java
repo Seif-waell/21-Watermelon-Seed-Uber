@@ -41,6 +41,7 @@ public class RideController {
         return rideService.updateRideStatus(id, body.get("status"));
     }
 
+
   
   
  // ── S3-f1 ──────────────────────────────────────────
@@ -61,6 +62,12 @@ public class RideController {
         return ResponseEntity.ok(rideService.assignDriver(rideId, driverId));
     }
    
+    // S3-F3
+    @PostMapping("/estimate")
+    public ResponseEntity<FareEstimateDTO> getFareEstimate(
+            @RequestBody FareEstimateRequest request) {
+        return ResponseEntity.ok(rideService.getFareEstimate(request));
+    }
   
     // ── S3-f4 ──────────────────────────────────────────
 

@@ -37,6 +37,7 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
 
 
+   
 
     // S3-F2: check driver exists and get their status (cross-service native SQL)
     @Query(value = "SELECT id, status FROM drivers WHERE id = :driverId",
@@ -50,8 +51,23 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             nativeQuery = true)
     void updateDriverStatus(@Param("driverId") Long driverId,
                             @Param("status") String status);
+  
 
-
+   // S3-F3: count nearby active rides for surge pricing
+    @Query(value = """
+    SELECT COUNT(*) FROM rides
+    WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
+    AND pickup_latitude BETWEEN :latMin AND :latMax
+    AND pickup_longitude BETWEEN :lonMin AND :lonMax
+    """, nativeQuery = true)
+    int countNearbyActiveRides(
+            @Param("latMin") double latMin,
+            @Param("latMax") double latMax,
+            @Param("lonMin") double lonMin,
+            @Param("lonMax") double lonMax
+    );
+           
+           
   // ── S3-f4 ──────────────────────────────────────────
 
     @Modifying
