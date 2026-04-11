@@ -1,5 +1,7 @@
 package com.team21.uber.driver.service;
 
+import com.team21.uber.driver.dto.DriverExpiredDocument;
+import com.team21.uber.driver.model.DocumentType;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.repository.DriverRepository;
@@ -17,6 +19,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -275,5 +281,57 @@ public class DriverService {
         driver.setStatus(status);
         return driverRepository.save(driver);
     }
+    //9.2.5
+    public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
+
+    if (type == null || type.isEmpty()) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "vehicle type is required"
+        );
+    }
+
+    return driverRepository.findByVehicleTypeAndOptionalStatus(
+            type,
+            status != null ? status.name() : null
+    );
+}
+//9.2.9
+public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
+
+      List<Driver> drivers = driverRepository.findAll();
+
+    return drivers.stream()
+
+            // ✅ filter drivers with at least one expired document
+            .filter(driver ->
+                    driver.getDriverDocuments() != null &&
+                    driver.getDriverDocuments().stream()
+                            .anyMatch(doc ->
+                                    doc.getExpiryDate().isBefore(LocalDate.now())
+                            )
+            )
+
+            // ✅ map to DTO
+            .map(driver -> {
+
+                List<DocumentType> expiredDocuments = driver.getDriverDocuments()
+                        .stream()
+                        .filter(doc ->
+                                doc.getExpiryDate().isBefore(LocalDate.now())
+                        )
+                        .map(doc -> doc.getType()) 
+                        .collect(Collectors.toList());
+
+                return new DriverExpiredDocument(
+                        driver.getId(),
+                        driver.getName(),
+                        driver.getStatus(),
+                        expiredDocuments
+                );
+            })
+
+            .collect(Collectors.toList());
+}
    
 }

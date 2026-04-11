@@ -12,6 +12,17 @@ import java.time.LocalDateTime;
 public interface DriverRepository extends JpaRepository<Driver, Long> {
 
     List<Driver> findByStatusAndRatingBetweenOrderByRatingDesc(
+        DriverStatus status,
+        Double min,
+        Double max
+);
+
+List<Driver> findByRatingBetweenOrderByRatingDesc(
+        Double min,
+        Double max
+);
+
+@Query(value = """
             DriverStatus status,
             Double min,
             Double max
@@ -59,6 +70,11 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
         WHERE vehicle_details ->> 'vehicleType' = :type
         AND (:status IS NULL OR status = :status)
         ORDER BY rating DESC
+        """, nativeQuery = true)
+List<Driver> findByVehicleTypeAndOptionalStatus(
+        @Param("type") String type,
+        @Param("status") String status
+);
     """, nativeQuery = true)
     List<Driver> findByVehicleTypeAndOptionalStatus(
             @Param("type") String type,
