@@ -17,7 +17,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.*;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -26,10 +25,16 @@ import java.time.LocalDateTime;
 public class DriverService {
 
     private final DriverRepository driverRepository;
+    private final RideNativeRepository rideNativeRepository;
+    private final DriverDocumentRepository driverDocumentRepository;
 
-    public DriverService(DriverRepository driverRepository) {
+    public DriverService(DriverRepository driverRepository, RideNativeRepository rideNativeRepository, DriverDocumentRepository driverDocumentRepository) {
         this.driverRepository = driverRepository;
+        this.rideNativeRepository = rideNativeRepository;
+        this.driverDocumentRepository=driverDocumentRepository;
     }
+
+   
 
     // CREATE DRIVER (NEW)
     public Driver createDriver(Driver driver) {
@@ -49,11 +54,11 @@ public class DriverService {
 
         return driverRepository.save(driver);
     }
-
+    
     // SEARCH DRIVERS (status + min/max rating sorted DESC)
     public List<Driver> searchDrivers(DriverStatus status, Double minRating, Double maxRating) {
 
-        // ✅ Validate range
+        // Validate range
         if (minRating != null && maxRating != null && minRating > maxRating) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -61,7 +66,7 @@ public class DriverService {
             );
         }
 
-        // ✅ Default values if not provided
+        //values if not provided
         if (minRating == null) {
             minRating = 0.0;
         }
@@ -70,7 +75,7 @@ public class DriverService {
             maxRating = 5.0;
         }
 
-        // ✅ Handle optional status
+        //Handle optional status
         if (status != null) {
             return driverRepository
                     .findByStatusAndRatingBetweenOrderByRatingDesc(
@@ -95,32 +100,6 @@ public class DriverService {
 
         return driver.getRating();
     }
-
-    // UPDATE DRIVER STATUS
-    public Driver updateDriverStatus(Long driverId, DriverStatus status) {
-        Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() ->
-                        new RuntimeException("Driver not found with id: " + driverId));
-
-        driver.setStatus(status);
-        return driverRepository.save(driver);
-    }
-    private final RideNativeRepository rideNativeRepository;
-    private final DriverDocumentRepository driverDocumentRepository;
-
-    public DriverService(DriverRepository driverRepository, RideNativeRepository rideNativeRepository, DriverDocumentRepository driverDocumentRepository) {
-        this.driverRepository = driverRepository;
-        this.rideNativeRepository = rideNativeRepository;
-        this.driverDocumentRepository=driverDocumentRepository;
-    }
-
-    // Shared helper method used by multiple features
-    public Optional<Driver> getDriverById(Long id) {
-        return driverRepository.findById(id);
-    }
-
-    // Start of S2-F2: Update Vehicle Details
-
     public Driver updateVehicleDetails(Driver driver, Map<String, Object> vehicleDetails) {
         Map<String, Object> existingVehicleDetails = driver.getVehicleDetails();
 
@@ -136,26 +115,58 @@ public class DriverService {
         return driverRepository.save(driver);
     }
 
-    
 
     // End of S2-F2
+//S2-F3 START
+    public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
 
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Driver not found"));
 
+        List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
+        Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+
+        Long totalRides = ((Number) result[0]).longValue();
+        Double totalEarnings = ((Number) result[1]).doubleValue();
+        Double averageFare = ((Number) result[2]).doubleValue();
+
+        return new DriverEarningsDTO(
+                driver.getId(),
+                driver.getName(),
+                totalRides,
+                totalEarnings,
+                averageFare
+        );
+    }
+    //S2-F3 FINISH
     // Start of S2-F4: Update Driver Availability
 
     public boolean hasActiveRides(Long driverId) {
         return rideNativeRepository.hasActiveRides(driverId);
     }
-
-    @Transactional
+     @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
         driver.setStatus(request.getStatus());
         return driverRepository.save(driver);
     }
 
     // End of S2-F4
+ //9.2.5
+    public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
 
-    //Start of S2-F6: Top Rated Driver Report(DTO)
+    if (type == null || type.isEmpty()) {
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "vehicle type is required"
+        );
+    }
+
+    return driverRepository.findByVehicleTypeAndOptionalStatus(
+            type,
+            status != null ? status.name() : null
+    );
+}
+     //Start of S2-F6: Top Rated Driver Report(DTO)
     public List<TopDriverDTO> getTopRatedDrivers(int limit) {
 
         List<Object[]> results = driverRepository.findTopRatedDrivers(limit);
@@ -173,9 +184,6 @@ public class DriverService {
 
         return topDrivers;
     }
-    //End of S2-F6
-
-
     // Start of S2-F7: Rate a Driver After Ride
 
     public boolean rideExists(Long rideId) {
@@ -252,27 +260,20 @@ public class DriverService {
         return driver;
     }
     //End of S2-F8
-  
-//S2-F3 START
-    public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
 
-        Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Driver not found"));
-
-        List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
-        Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
-
-        Long totalRides = ((Number) result[0]).longValue();
-        Double totalEarnings = ((Number) result[1]).doubleValue();
-        Double averageFare = ((Number) result[2]).doubleValue();
-
-        return new DriverEarningsDTO(
-                driver.getId(),
-                driver.getName(),
-                totalRides,
-                totalEarnings,
-                averageFare
-        );
+   
+    // Shared helper method used by multiple features
+    public Optional<Driver> getDriverById(Long id) {
+        return driverRepository.findById(id);
     }
-    //S2-F3 FINISH
+    // UPDATE DRIVER STATUS
+    public Driver updateDriverStatus(Long driverId, DriverStatus status) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() ->
+                        new RuntimeException("Driver not found with id: " + driverId));
+
+        driver.setStatus(status);
+        return driverRepository.save(driver);
+    }
+   
 }

@@ -39,7 +39,7 @@ public class DriverController {
         return ResponseEntity.ok(driverService.createDriver(driver));
     }
 
-    // SEARCH DRIVERS
+    // SEARCH DRIVERS (S2-F1)
     @GetMapping("/search")
     public ResponseEntity<List<Driver>> searchDrivers(
             @RequestParam(required = false) DriverStatus status,
@@ -69,6 +69,15 @@ public class DriverController {
                 driverService.updateDriverStatus(driverId, status)
         );
     }
+    @GetMapping("/vehicle-type")
+    public ResponseEntity<List<Driver>> getDriversByVehicleType(
+        @RequestParam String type,
+        @RequestParam(required = false) DriverStatus status) {
+
+    return ResponseEntity.ok(
+            driverService.getDriversByVehicleType(type, status)
+    );
+}
     // Start of S2-F2: Update Vehicle Details
 
     @PutMapping("/{id}/vehicle")
@@ -85,11 +94,7 @@ public class DriverController {
         return ResponseEntity.ok(updatedDriver);
     }
 
-    
-
-
     // End of S2-F2
-
 
     // Start of S2-F4: Update Driver Availability
 
@@ -126,7 +131,7 @@ public class DriverController {
     }
     //End of S2-F6
 
-
+    
     // Start of S2-F7: Rate a Driver After Ride
 
     @PostMapping("/{id}/rate")
