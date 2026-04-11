@@ -23,6 +23,7 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
+
     @Query(value = """
     SELECT d.id, d.name, d.rating, COUNT(r.id) as total_rides
     FROM drivers d
@@ -32,4 +33,11 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     LIMIT :limit
 """, nativeQuery = true)
     List<Object[]> findTopRatedDrivers(@Param("limit") int limit);
+
+    @Query(value = """
+    SELECT role
+    FROM users
+    WHERE id = :userId
+""", nativeQuery = true)
+    String getUserRole(Long userId);
 }

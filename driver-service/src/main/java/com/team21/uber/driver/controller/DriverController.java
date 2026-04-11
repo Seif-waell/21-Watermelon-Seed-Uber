@@ -118,6 +118,19 @@ public class DriverController {
     }
 
     // End of S2-F7
+
+    //start of S2-F8
+    @PutMapping("/{driverId}/documents/{documentId}/verify")
+    public Driver verifyDocument(
+            @PathVariable Long driverId,
+            @PathVariable Long documentId,
+            @RequestBody Map<String, Object> body
+    ) {
+        Long verifiedBy = Long.valueOf(body.get("verifiedBy").toString());
+
+        return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
+    }
+    //end of S2-F8
     @GetMapping("/{id}/earnings")
     public DriverEarningsDTO getDriverEarnings(
             @PathVariable Long id,
