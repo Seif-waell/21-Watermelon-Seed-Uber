@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
+import com.team21.uber.ride.dto.FareEstimateDTO;
+import com.team21.uber.ride.dto.FareEstimateRequest;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.ride.repository.RideRepository;
@@ -22,6 +24,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+
+
 
 @Service
 public class RideService {
@@ -44,6 +48,7 @@ public class RideService {
 
         return rideRepository.save(ride);
     }
+   
   
   
 // ── S3-f1 ──────────────────────────────────────────
@@ -106,6 +111,42 @@ public Ride assignDriver(Long rideId, Long driverId) {
 }
       
 
+   // S3-F3
+    public FareEstimateDTO getFareEstimate(FareEstimateRequest request) {
+        // Step a: Calculate distance
+        double dLat = request.getDropoffLatitude() - request.getPickupLatitude();
+        double dLon = request.getDropoffLongitude() - request.getPickupLongitude();
+        double distance = Math.sqrt(dLat * dLat + dLon * dLon) * 111;
+
+        // Step b: Estimate duration
+        double duration = (distance / 40) * 60;
+
+        // Step c: Count nearby active rides for surge
+        int nearbyCount = rideRepository.countNearbyActiveRides(
+                request.getPickupLatitude() - 0.01,
+                request.getPickupLatitude() + 0.01,
+                request.getPickupLongitude() - 0.01,
+                request.getPickupLongitude() + 0.01
+        );
+
+        double surgeMultiplier;
+        if (nearbyCount <= 10) surgeMultiplier = 1.0;
+        else if (nearbyCount <= 20) surgeMultiplier = 1.5;
+        else surgeMultiplier = 2.0;
+
+        // Step d: Calculate fare
+        double fare = 15.0 * distance * surgeMultiplier;
+
+        // Step e: Round and return DTO
+        return new FareEstimateDTO(
+                Math.round(distance * 10.0) / 10.0,
+                Math.round(duration * 10.0) / 10.0,
+                Math.round(fare * 10.0) / 10.0,
+                surgeMultiplier
+        );
+    }
+  
+  
 // ── S3-f4 ──────────────────────────────────────────
     @Transactional
     public Ride completeRide(Long id) {
