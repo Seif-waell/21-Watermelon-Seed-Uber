@@ -6,6 +6,8 @@ import org.hibernate.type.SqlTypes;
 
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -44,7 +46,12 @@ public class Payment {
     private List<PaymentCoupon> paymentCoupons;
 
     // Constructors
-    public Payment() {}
+    public Payment() {
+        this.createdAt = LocalDateTime.now();
+        this.status = PaymentStatus.PENDING;
+        this.transactionDetails = new HashMap<>();
+        this.paymentCoupons = new ArrayList<>();
+    }
 
     // Getters and Setters
     public Long getId() { return id; }

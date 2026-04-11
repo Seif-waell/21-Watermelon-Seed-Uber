@@ -1,6 +1,8 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.service.CouponService;
 import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
@@ -22,9 +24,11 @@ import java.util.Map;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final CouponService couponService;
 
-    public PaymentController(PaymentService paymentService) {
+    public PaymentController(PaymentService paymentService, CouponService couponService) {
         this.paymentService = paymentService;
+        this.couponService = couponService;
     }
 
     @PostMapping
@@ -52,13 +56,6 @@ public class PaymentController {
         paymentService.deletePayment(id);
         return ResponseEntity.noContent().build();
     }
-
-    @PostMapping("/ride/{rideId}")
-    public ResponseEntity<PaymentDetailsDTO> processPayment(
-            @PathVariable Long rideId,
-            @RequestBody PaymentRequestDTO request) {
-        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);}
 
     @GetMapping("/{paymentId}/details")
     public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {

@@ -50,20 +50,7 @@ public class CouponService {
 
     public List<CouponUsageDTO> getTopUsedCoupons(int limit) {
         Pageable pageable = PageRequest.of(0, limit);
-        List<Object[]> results = couponRepository.findTopUsedCouponsRaw(pageable);
-
-        return results.stream()
-                .map(row -> new CouponUsageDTO(
-                        (Long) row[0],                    // couponId
-                        (String) row[1],                  // code
-                        (DiscountType) row[2],            // discountType
-                        (Double) row[3],                  // discountValue
-                        (Integer) row[4],                 // timesUsed
-                        ((Number) row[5]).doubleValue(),  // totalDiscountGiven
-                        (Boolean) row[6],                 // active
-                        (LocalDateTime) row[7]            // expiryDate
-                ))
-                .collect(Collectors.toList());
+        return couponRepository.findTopUsedCoupons(pageable);
     }
 
 }
