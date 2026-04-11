@@ -46,7 +46,7 @@ public class UserService {
         if (isEmptyOrSpaces(email)) email = null;
 
         if (name == null && email == null && role == null) {
-            return new ArrayList<>();
+            return userRepository.findAll();
         }
         String nameinlowercase;
         String emailinlowercase;
@@ -77,6 +77,20 @@ public class UserService {
     // ── CRUD ────────────────────────────────────────────────────────────────
 
     public User createUser(User user) {
+        if (userRepository.existsByEmail(user.getEmail())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Email already exists"
+            );
+        }
+
+        if (userRepository.existsByPhone(user.getPhone())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Phone already exists"
+            );
+        }
+
         return userRepository.save(user);
     }
 
@@ -97,6 +111,8 @@ public class UserService {
         user.setRole(updated.getRole());
         user.setStatus(updated.getStatus());
         user.setPreferences(updated.getPreferences());
+        user.setEmail(updated.getEmail());
+        user.setPhone(updated.getPhone());
         return userRepository.save(user);
     }
 
