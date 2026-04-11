@@ -1,11 +1,13 @@
 package com.team21.uber.driver.controller;
 
+import com.team21.uber.driver.dto.DriverEarningsDTO;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.service.DriverService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 
@@ -32,4 +34,17 @@ public class DriverController {
         Driver updatedDriver = driverService.updateVehicleDetails(optionalDriver.get(), vehicleDetails);
         return ResponseEntity.ok(updatedDriver);
     }
+    @GetMapping("/{id}/earnings")
+    public DriverEarningsDTO getDriverEarnings(
+            @PathVariable Long id,
+            @RequestParam String startDate,
+            @RequestParam String endDate
+    ){return driverService.getDriverEarnings(
+            id,
+            LocalDate.parse(startDate).atStartOfDay(),
+            LocalDate.parse(endDate).atTime(23, 59, 59)
+    );
+
+    }
+
 }
