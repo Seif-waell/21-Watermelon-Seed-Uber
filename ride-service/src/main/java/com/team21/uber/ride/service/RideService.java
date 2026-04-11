@@ -1,11 +1,31 @@
 package com.team21.uber.ride.service;
 
+
+import com.team21.uber.ride.model.Ride;
+
+import com.team21.uber.ride.model.RideStatus;
+
+import com.team21.uber.ride.repository.RideRepository;
+
+
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import com.team21.uber.ride.dto.RideAnalyticsDTO;
+import com.team21.uber.ride.dto.FareEstimateDTO;
+import com.team21.uber.ride.dto.FareEstimateRequest;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.ride.repository.RideRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+
 
 @Service
 public class RideService {
@@ -15,7 +35,7 @@ public class RideService {
     public RideService(RideRepository rideRepository) {
         this.rideRepository = rideRepository;
     }
-
+  
     public Ride updateRideStatus(Long id, String status) {
         Ride ride = rideRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
@@ -27,5 +47,207 @@ public class RideService {
         }
 
         return rideRepository.save(ride);
+    }
+   
+  
+  
+// ── S3-f1 ──────────────────────────────────────────
+    public List<Ride> searchRides(
+            String status,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(23, 59, 59);
+
+        if (status != null) {
+            RideStatus rideStatus = RideStatus.valueOf(status.toUpperCase());
+            return rideRepository
+                    .findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(
+                            rideStatus, start, end
+                    );
+        }
+        return rideRepository
+                .findByRequestedAtBetweenOrderByRequestedAtDesc(start, end);
+    }
+ 
+
+    // S3-F2
+    @Transactional
+    public Ride assignDriver(Long rideId, Long driverId) {
+        // Find ride — 404 if not found
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // Validate ride status is REQUESTED — 400 if not
+        if (ride.getStatus() != RideStatus.REQUESTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
+        }
+
+        // Find driver via native SQL — 404 if not found
+        Object[] driver = rideRepository.findDriverById(driverId);
+        if (driver == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Driver not found");
+        }
+
+        // Validate driver is AVAILABLE — 400 if not
+        String driverStatus = driver[1].toString();
+        if (!driverStatus.equals("AVAILABLE")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
+        }
+
+        // Update ride
+        ride.setDriverId(driverId);
+        ride.setStatus(RideStatus.ACCEPTED);
+
+        // Update driver to BUSY (cross-service native SQL)
+        rideRepository.updateDriverStatus(driverId, "BUSY");
+
+        return rideRepository.save(ride);
+    }
+      
+
+   // S3-F3
+    public FareEstimateDTO getFareEstimate(FareEstimateRequest request) {
+        // Step a: Calculate distance
+        double dLat = request.getDropoffLatitude() - request.getPickupLatitude();
+        double dLon = request.getDropoffLongitude() - request.getPickupLongitude();
+        double distance = Math.sqrt(dLat * dLat + dLon * dLon) * 111;
+
+        // Step b: Estimate duration
+        double duration = (distance / 40) * 60;
+
+        // Step c: Count nearby active rides for surge
+        int nearbyCount = rideRepository.countNearbyActiveRides(
+                request.getPickupLatitude() - 0.01,
+                request.getPickupLatitude() + 0.01,
+                request.getPickupLongitude() - 0.01,
+                request.getPickupLongitude() + 0.01
+        );
+
+        double surgeMultiplier;
+        if (nearbyCount <= 10) surgeMultiplier = 1.0;
+        else if (nearbyCount <= 20) surgeMultiplier = 1.5;
+        else surgeMultiplier = 2.0;
+
+        // Step d: Calculate fare
+        double fare = 15.0 * distance * surgeMultiplier;
+
+        // Step e: Round and return DTO
+        return new FareEstimateDTO(
+                Math.round(distance * 10.0) / 10.0,
+                Math.round(duration * 10.0) / 10.0,
+                Math.round(fare * 10.0) / 10.0,
+                surgeMultiplier
+        );
+    }
+  
+  
+// ── S3-f4 ──────────────────────────────────────────
+    @Transactional
+    public Ride completeRide(Long id) {
+        // 1. Find ride or 404
+        Ride ride = rideRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // 2. Validate status is IN_PROGRESS
+        if (ride.getStatus() != RideStatus.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride must be IN_PROGRESS to complete. Current status: " + ride.getStatus());
+        }
+
+        // 3. Set COMPLETED + completedAt
+        ride.setStatus(RideStatus.COMPLETED);
+        ride.setCompletedAt(LocalDateTime.now());
+
+        // 4. Set fare if not already set
+        if (ride.getFare() == null) {
+            double distance = Math.sqrt(
+                    Math.pow(ride.getDropoffLatitude() - ride.getPickupLatitude(), 2) +
+                            Math.pow(ride.getDropoffLongitude() - ride.getPickupLongitude(), 2)
+            ) * 111;
+            ride.setFare(Math.round(15.0 * distance * 100.0) / 100.0);
+        }
+
+        // 5. Save ride first
+        Ride saved = rideRepository.save(ride);
+
+        // 6. Update driver to AVAILABLE (native SQL on drivers table)
+        if (saved.getDriverId() != null) {
+            rideRepository.setDriverAvailable(saved.getDriverId());
+        }
+
+        // 7. Create PENDING payment (native SQL on payments table)
+        rideRepository.createPendingPayment(saved.getId(), saved.getUserId(), saved.getFare());
+
+        return saved;
+    }
+
+  // ── S3-f5 ──────────────────────────────────────────
+
+    public List<Ride> filterByMetadata(String key, String value) {
+        if (key == null || key.isBlank() || value == null || value.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Key and value must not be blank");
+        }
+        return rideRepository.findByMetadataField(key, value);
+    }
+  // ── S3-f6 ──────────────────────────────────────────
+
+    public RideAnalyticsDTO getRideAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
+        List<Object[]> results = rideRepository.getRideAnalytics(startDate, endDate);
+        Object[] result = results.get(0);
+
+        long totalRides = ((Number) result[0]).longValue();
+        long completedRides = ((Number) result[1]).longValue();
+        long cancelledRides = ((Number) result[2]).longValue();
+        double totalRevenue = ((Number) result[3]).doubleValue();
+        double averageFare = ((Number) result[4]).doubleValue();
+        double completionRate = totalRides > 0 ? (completedRides * 100.0 / totalRides) : 0.0;
+
+        return new RideAnalyticsDTO(totalRides, completedRides, cancelledRides,
+                totalRevenue, averageFare, completionRate);
+
+    }
+  
+    // ── Ride CRUD ──────────────────────────────────────────
+
+    public Ride createRide(Ride ride) {
+        ride.setRequestedAt(LocalDateTime.now());
+        ride.setStatus(RideStatus.REQUESTED);
+        return rideRepository.save(ride);
+    }
+
+    public List<Ride> getAllRides() {
+        return rideRepository.findAll();
+    }
+
+    public Ride getRideById(Long id) {
+        return rideRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+    }
+
+    public Ride updateRide(Long id, Ride updated) {
+        Ride ride = getRideById(id);
+        ride.setUserId(updated.getUserId());
+        ride.setDriverId(updated.getDriverId());
+        ride.setPickupLatitude(updated.getPickupLatitude());
+        ride.setPickupLongitude(updated.getPickupLongitude());
+        ride.setDropoffLatitude(updated.getDropoffLatitude());
+        ride.setDropoffLongitude(updated.getDropoffLongitude());
+        ride.setStatus(updated.getStatus());
+        ride.setFare(updated.getFare());
+        ride.setMetadata(updated.getMetadata());
+        ride.setCompletedAt(updated.getCompletedAt());
+        return rideRepository.save(ride);
+    }
+
+    public void deleteRide(Long id) {
+        getRideById(id);
+        rideRepository.deleteById(id);
     }
 }
