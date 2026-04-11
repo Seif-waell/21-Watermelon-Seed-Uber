@@ -10,6 +10,7 @@ import java.util.List;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+
     @Query(value = """
         SELECT u.*
         FROM users u
@@ -23,4 +24,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("lang") String lang,
             @Param("minRides") Integer minRides
     );
+
+    @Query(value = """
+        SELECT COUNT(*)
+        FROM rides
+        WHERE user_id = :userId
+          AND status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
+        """, nativeQuery = true)
+    Long countActiveRidesByUserId(@Param("userId") Long userId);
 }
