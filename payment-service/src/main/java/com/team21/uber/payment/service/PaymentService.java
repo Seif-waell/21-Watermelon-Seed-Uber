@@ -1,5 +1,9 @@
 package com.team21.uber.payment.service;
 
+import com.team21.uber.payment.dto.AppliedCouponDTO;
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.model.Payment;
+import com.team21.uber.payment.model.PaymentCoupon;
 import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
@@ -10,18 +14,18 @@ import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
-import jakarta.transaction.Transactional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
-import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,35 +69,6 @@ public class PaymentService {
     public void deletePayment(Long id) {
         getPaymentById(id);
         paymentRepository.deleteById(id);
-    }
-
-    @Transactional
-    public Payment retryPayment(Long id) {
-        Payment payment = getPaymentById(id);
-
-        if (payment.getStatus() != PaymentStatus.FAILED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only failed payments can be retried. Current status: " + payment.getStatus());
-        }
-
-        payment.setStatus(PaymentStatus.COMPLETED);
-
-        Map<String, Object> transactionDetails = payment.getTransactionDetails();
-        if (transactionDetails == null) {
-            transactionDetails = new HashMap<>();
-        }
-
-        Object retryAttemptObj = transactionDetails.get("retryAttempt");
-        int currentRetryAttempt = 0;
-        if (retryAttemptObj instanceof Number) {
-            currentRetryAttempt = ((Number) retryAttemptObj).intValue();
-        }
-
-        transactionDetails.put("retryAttempt", currentRetryAttempt + 1);
-        transactionDetails.put("gatewayResponse", "approved");
-
-        payment.setTransactionDetails(transactionDetails);
-      
     }
   
     public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
@@ -290,6 +265,76 @@ public class PaymentService {
 
     public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
+    }
+
+    @Transactional
+    public Payment retryPayment(Long id) {
+        Payment payment = getPaymentById(id);
+
+        if (payment.getStatus() != PaymentStatus.FAILED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only failed payments can be retried. Current status: " + payment.getStatus());
+        }
+
+        payment.setStatus(PaymentStatus.COMPLETED);
+
+        Map<String, Object> transactionDetails = payment.getTransactionDetails();
+        if (transactionDetails == null) {
+            transactionDetails = new HashMap<>();
+        }
+
+        Object retryAttemptObj = transactionDetails.get("retryAttempt");
+        int currentRetryAttempt = 0;
+        if (retryAttemptObj instanceof Number) {
+            currentRetryAttempt = ((Number) retryAttemptObj).intValue();
+        }
+
+        transactionDetails.put("retryAttempt", currentRetryAttempt + 1);
+        transactionDetails.put("gatewayResponse", "approved");
+
+        payment.setTransactionDetails(transactionDetails);
+
+        return paymentRepository.save(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentDetailsDTO getPaymentDetails(Long paymentId) {
+        Payment payment = paymentRepository.findByIdWithCoupons(paymentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        List<AppliedCouponDTO> appliedCoupons = new ArrayList<>();
+        double totalDiscount = 0.0;
+
+        List<PaymentCoupon> paymentCoupons = payment.getPaymentCoupons();
+        if (paymentCoupons != null && !paymentCoupons.isEmpty()) {
+            appliedCoupons = paymentCoupons.stream()
+                    .map(pc -> new AppliedCouponDTO(
+                            pc.getCoupon().getCode(),
+                            pc.getCoupon().getDiscountType(),
+                            pc.getDiscountApplied(),
+                            pc.getAppliedAt()
+                    ))
+                    .collect(Collectors.toList());
+
+            totalDiscount = paymentCoupons.stream()
+                    .mapToDouble(PaymentCoupon::getDiscountApplied)
+                    .sum();
+        }
+
+        double finalAmount = payment.getAmount() - totalDiscount;
+
+        return new PaymentDetailsDTO(
+                payment.getId(),
+                payment.getRideId(),
+                payment.getUserId(),
+                payment.getAmount(),
+                payment.getMethod(),
+                payment.getStatus(),
+                payment.getTransactionDetails(),
+                appliedCoupons,
+                totalDiscount,
+                finalAmount
+        );
     }
 
 }
