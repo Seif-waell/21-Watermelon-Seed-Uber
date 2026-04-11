@@ -56,11 +56,11 @@ public class PaymentController {
 
 
     /// 🍉
-//    @PostMapping("/ride/{rideId}")
-//    public ResponseEntity<PaymentDetailsDTO> processPayment(
-//            @PathVariable Long rideId,
-//            @RequestBody PaymentRequestDTO request) {
-//        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
-//        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-//    }
+    @PostMapping("/ride/{rideId}")
+    public ResponseEntity<PaymentDetailsDTO> processPayment(
+            @PathVariable Long rideId,
+            @RequestBody PaymentRequestDTO request) {
+        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
 }

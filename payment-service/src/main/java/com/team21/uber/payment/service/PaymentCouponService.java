@@ -24,4 +24,6 @@ public class PaymentCouponService {
     public List<PaymentCoupon> getAll() { return repo.findAll(); }
 
     public void delete(Long id) { getById(id); repo.deleteById(id); }
+
+
 }
