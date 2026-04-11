@@ -281,21 +281,7 @@ public class DriverService {
         driver.setStatus(status);
         return driverRepository.save(driver);
     }
-    //9.2.5
-    public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
-
-    if (type == null || type.isEmpty()) {
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "vehicle type is required"
-        );
-    }
-
-    return driverRepository.findByVehicleTypeAndOptionalStatus(
-            type,
-            status != null ? status.name() : null
-    );
-}
+   
 //9.2.9
 public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
 

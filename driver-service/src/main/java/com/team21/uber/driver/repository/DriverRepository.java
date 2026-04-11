@@ -11,18 +11,8 @@ import java.time.LocalDateTime;
 
 public interface DriverRepository extends JpaRepository<Driver, Long> {
 
+    // S2-F1: Search by status + rating range
     List<Driver> findByStatusAndRatingBetweenOrderByRatingDesc(
-        DriverStatus status,
-        Double min,
-        Double max
-);
-
-List<Driver> findByRatingBetweenOrderByRatingDesc(
-        Double min,
-        Double max
-);
-
-@Query(value = """
             DriverStatus status,
             Double min,
             Double max
@@ -33,6 +23,7 @@ List<Driver> findByRatingBetweenOrderByRatingDesc(
             Double max
     );
 
+    //S2-F3: Driver earnings
     @Query(value = """
         SELECT COUNT(*) AS total_rides,
                COALESCE(SUM(fare), 0),
@@ -48,6 +39,7 @@ List<Driver> findByRatingBetweenOrderByRatingDesc(
             @Param("endDate") LocalDateTime endDate
     );
 
+    // S2-F6: Top rated drivers
     @Query(value = """
         SELECT d.id, d.name, d.rating, COUNT(r.id) as total_rides
         FROM drivers d
@@ -58,6 +50,7 @@ List<Driver> findByRatingBetweenOrderByRatingDesc(
     """, nativeQuery = true)
     List<Object[]> findTopRatedDrivers(@Param("limit") int limit);
 
+    //S2-F7: Get user role
     @Query(value = """
         SELECT role
         FROM users
@@ -65,16 +58,12 @@ List<Driver> findByRatingBetweenOrderByRatingDesc(
     """, nativeQuery = true)
     String getUserRole(@Param("userId") Long userId);
 
+    // S2-F5: Filter by vehicle type (JSONB)
     @Query(value = """
         SELECT * FROM drivers
         WHERE vehicle_details ->> 'vehicleType' = :type
         AND (:status IS NULL OR status = :status)
         ORDER BY rating DESC
-        """, nativeQuery = true)
-List<Driver> findByVehicleTypeAndOptionalStatus(
-        @Param("type") String type,
-        @Param("status") String status
-);
     """, nativeQuery = true)
     List<Driver> findByVehicleTypeAndOptionalStatus(
             @Param("type") String type,
