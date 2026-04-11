@@ -39,35 +39,18 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
    
 
-    // S3-F2: check driver exists and get their status (cross-service native SQL)
-    @Query(value = "SELECT id, status FROM drivers WHERE id = :driverId",
-            nativeQuery = true)
-    Object[] findDriverById(@Param("driverId") Long driverId);
+ // S3-F2: get driver status (cross-service native SQL)
+@Query(value = "SELECT status FROM drivers WHERE id = :driverId", nativeQuery = true)
+String findDriverStatusById(@Param("driverId") Long driverId);
 
-    // S3-F2: update driver status (cross-service native SQL)
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId",
-            nativeQuery = true)
-    void updateDriverStatus(@Param("driverId") Long driverId,
-                            @Param("status") String status);
+// S3-F2: update driver status (cross-service native SQL)
+@Modifying
+@Transactional
+@Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId", nativeQuery = true)
+void updateDriverStatus(@Param("driverId") Long driverId,
+                        @Param("status") String status);
+
   
-
-   // S3-F3: count nearby active rides for surge pricing
-    @Query(value = """
-    SELECT COUNT(*) FROM rides
-    WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
-    AND pickup_latitude BETWEEN :latMin AND :latMax
-    AND pickup_longitude BETWEEN :lonMin AND :lonMax
-    """, nativeQuery = true)
-    int countNearbyActiveRides(
-            @Param("latMin") double latMin,
-            @Param("latMax") double latMax,
-            @Param("lonMin") double lonMin,
-            @Param("lonMax") double lonMax
-    );
-           
-           
   // ── S3-f4 ──────────────────────────────────────────
 
     @Modifying
