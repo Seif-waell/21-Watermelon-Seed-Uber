@@ -1,6 +1,7 @@
 package com.team21.uber.driver.controller;
 
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
+import com.team21.uber.driver.dto.DriverRatingRequest;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.service.DriverService;
@@ -21,6 +22,8 @@ public class DriverController {
         this.driverService = driverService;
     }
 
+    // Start of S2-F2: Update Vehicle Details
+
     @PutMapping("/{id}/vehicle")
     public ResponseEntity<?> updateVehicleDetails(@PathVariable Long id,
                                                   @RequestBody Map<String, Object> vehicleDetails) {
@@ -34,6 +37,11 @@ public class DriverController {
         Driver updatedDriver = driverService.updateVehicleDetails(optionalDriver.get(), vehicleDetails);
         return ResponseEntity.ok(updatedDriver);
     }
+
+    // End of S2-F2
+
+
+    // Start of S2-F4: Update Driver Availability
 
     @PutMapping("/{id}/availability")
     public ResponseEntity<?> updateAvailability(@PathVariable Long id,
@@ -58,4 +66,45 @@ public class DriverController {
         driverService.updateAvailability(optionalDriver.get(), request);
         return ResponseEntity.ok().build();
     }
+
+    // End of S2-F4
+
+
+    // Start of S2-F7: Rate a Driver After Ride
+
+    @PostMapping("/{id}/rate")
+    public ResponseEntity<?> rateDriver(@PathVariable Long id,
+                                        @RequestBody DriverRatingRequest request) {
+        Optional<Driver> optionalDriver = driverService.getDriverById(id);
+
+        if (optionalDriver.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Driver not found");
+        }
+
+        if (request == null || request.getRideId() == null || request.getRating() == null) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("rideId and rating are required");
+        }
+
+        if (request.getRating() < 1 || request.getRating() > 5) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Rating must be between 1 and 5");
+        }
+
+        if (!driverService.rideExists(request.getRideId())) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Ride not found");
+        }
+
+        if (!driverService.isCompletedRideForDriver(request.getRideId(), id)) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body("Ride must belong to this driver and be COMPLETED");
+        }
+
+        driverService.rateDriver(optionalDriver.get(), request);
+        return ResponseEntity.ok().build();
+    }
+
+    // End of S2-F7
 }
