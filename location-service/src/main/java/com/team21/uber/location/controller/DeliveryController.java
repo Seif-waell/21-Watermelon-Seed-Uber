@@ -68,5 +68,11 @@ public class DeliveryController {
     public ResponseEntity<BatchDeliveryResponse> createBatch(@RequestBody BatchDeliveryUpdateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(deliveryService.createBatch(request));
     }
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<DeliveryResponse>> searchByMetadata(@RequestParam String key,
+                                                                   @RequestParam String operator,
+                                                                   @RequestParam String value) {
+        return ResponseEntity.ok(deliveryService.searchByMetadata(key, operator, value));
+    }
 
 }

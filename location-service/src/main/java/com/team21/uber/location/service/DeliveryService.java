@@ -160,6 +160,27 @@ public class DeliveryService {
     private Map<String, Object> copyMetadata(Map<String, Object> metadata) {
         return metadata == null ? new HashMap<>() : new HashMap<>(metadata);
     }
+    private void validateText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException(fieldName + " must not be blank");
+        }
+    }
+
+    private void validateOperator(String operator) {
+        validateText(operator, "operator");
+        List<String> supportedOperators = List.of("eq", "gt", "lt");
+        if (!supportedOperators.contains(operator.toLowerCase())) {
+            throw new BadRequestException("operator must be one of eq, gt, lt");
+        }
+    }
+
+    private double parseNumeric(String value, String fieldName) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException exception) {
+            throw new BadRequestException(fieldName + " must be numeric");
+        }
+    }
 
     private double calculateDistanceKm(double sourceLatitude, double sourceLongitude, double targetLatitude, double targetLongitude) {
         double latDifference = targetLatitude - sourceLatitude;
@@ -206,6 +227,22 @@ public class DeliveryService {
         response.setLocations(savedLocations);
         return response;
     }
+
+    public List<DeliveryResponse> searchByMetadata(String key, String operator, String value) {
+        validateText(key, "key");
+        validateText(value, "value");
+        validateOperator(operator);
+
+        if (!"eq".equalsIgnoreCase(operator)) {
+            parseNumeric(value, "value");
+        }
+
+        return deliveryRepository.searchByMetadata(key, operator, value)
+                .stream()
+                .map(DeliveryResponse::fromEntity)
+                .toList();
+    }
+
     private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
         Map<Long, Delivery> latestByDriver = new LinkedHashMap<>();
         for (Delivery location : locations) {
