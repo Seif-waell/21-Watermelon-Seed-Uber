@@ -25,11 +25,11 @@ public class Payment {
     private Double amount;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "payment_method")
+    @Column(name = "method", nullable = false)
     private PaymentMethod method;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, columnDefinition = "payment_status")
+    @Column(name = "status", nullable = false)
     private PaymentStatus status;
 
     @JdbcTypeCode(SqlTypes.JSON)
@@ -47,8 +47,9 @@ public class Payment {
 
     // Getters and Setters
     public Long getId() { return id; }
+
     // MALAK -- el mafrood no setter sa7?!!
-    //public void setId(Long id) { this.id = id; }
+    public void setId(Long id) { this.id = id; }
 
     public Long getRideId() { return rideId; }
     public void setRideId(Long rideId) { this.rideId = rideId; }

@@ -5,12 +5,20 @@ package com.team21.uber.ride.repository;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import com.team21.uber.ride.model.Ride;
+import com.team21.uber.ride.model.RideStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-
+  
+@Repository
 public interface RideRepository extends JpaRepository<Ride, Long> {
-
+ // ── S3-f1 ──────────────────────────────────────────
     List<Ride> findByRequestedAtBetweenOrderByRequestedAtDesc(
             LocalDateTime startDate,
             LocalDateTime endDate
@@ -21,4 +29,47 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             LocalDateTime startDate,
             LocalDateTime endDate
     );
+  
+  
+    boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
+
+  // ── S3-f4 ──────────────────────────────────────────
+
+    @Modifying
+    @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
+    void setDriverAvailable(@Param("driverId") Long driverId);
+
+  
+    @Modifying
+    @Query(value = """
+    INSERT INTO payments (ride_id, user_id, amount, method, status, transaction_details, created_at)
+    VALUES (:rideId, :userId, :amount, 'CASH', 'PENDING', '{}', NOW())
+    """, nativeQuery = true)
+    void createPendingPayment(@Param("rideId") Long rideId,
+                              @Param("userId") Long userId,
+                              @Param("amount") Double amount);
+  
+  // ── S3-f5 ──────────────────────────────────────────
+
+    @Query(value = "SELECT * FROM rides WHERE metadata ->> :key = :value", nativeQuery = true)
+    List<Ride> findByMetadataField(@Param("key") String key, @Param("value") String value);
+
+           
+  // ── S3-f6 ──────────────────────────────────────────
+    @Query(value = """
+    SELECT
+        COUNT(*) AS totalRides,
+        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completedRides,
+        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelledRides,
+        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN fare ELSE 0 END), 0) AS totalRevenue,
+        COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN fare END), 0) AS averageFare
+    FROM rides
+    WHERE requested_at BETWEEN :startDate AND :endDate
+    """, nativeQuery = true)
+    List<Object[]> getRideAnalytics(@Param("startDate") LocalDateTime startDate,
+                                    @Param("endDate") LocalDateTime endDate);
+
+
+  
+
 }
