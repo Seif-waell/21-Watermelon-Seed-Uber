@@ -34,6 +34,7 @@ public class DriverController {
         Driver updatedDriver = driverService.updateVehicleDetails(optionalDriver.get(), vehicleDetails);
         return ResponseEntity.ok(updatedDriver);
     }
+    //S2-F3 START
     @GetMapping("/{id}/earnings")
     public DriverEarningsDTO getDriverEarnings(
             @PathVariable Long id,
@@ -46,5 +47,6 @@ public class DriverController {
     );
 
     }
+    //S2-F3 FINISH
 
 }
