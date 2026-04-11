@@ -42,6 +42,9 @@ public class DriverController {
         return ResponseEntity.ok(updatedDriver);
     }
 
+    
+
+
     // End of S2-F2
 
 
@@ -131,6 +134,8 @@ public class DriverController {
         return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
     }
     //end of S2-F8
+  
+  //S2-F3 START
     @GetMapping("/{id}/earnings")
     public DriverEarningsDTO getDriverEarnings(
             @PathVariable Long id,
@@ -143,6 +148,7 @@ public class DriverController {
     );
 
     }
+    //S2-F3 FINISH
 
 
 

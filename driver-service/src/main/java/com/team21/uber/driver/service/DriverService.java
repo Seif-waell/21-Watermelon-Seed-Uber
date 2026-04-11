@@ -53,6 +53,8 @@ public class DriverService {
         return driverRepository.save(driver);
     }
 
+    
+
     // End of S2-F2
 
 
@@ -167,6 +169,8 @@ public class DriverService {
         return driver;
     }
     //End of S2-F8
+  
+//S2-F3 START
     public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
 
         Driver driver = driverRepository.findById(driverId)
@@ -187,4 +191,5 @@ public class DriverService {
                 averageFare
         );
     }
+    //S2-F3 FINISH
 }
