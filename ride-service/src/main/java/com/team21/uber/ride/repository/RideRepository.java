@@ -50,6 +50,19 @@ String findDriverStatusById(@Param("driverId") Long driverId);
 void updateDriverStatus(@Param("driverId") Long driverId,
                         @Param("status") String status);
 
+    // S3-F3: count nearby active rides for surge pricing
+    @Query(value = """
+    SELECT COUNT(*) FROM rides
+    WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
+    AND pickup_latitude BETWEEN :latMin AND :latMax
+    AND pickup_longitude BETWEEN :lonMin AND :lonMax
+    """, nativeQuery = true)
+    int countNearbyActiveRides(
+            @Param("latMin") double latMin,
+            @Param("latMax") double latMax,
+            @Param("lonMin") double lonMin,
+            @Param("lonMax") double lonMax
+    );
   
   // ── S3-f4 ──────────────────────────────────────────
 
