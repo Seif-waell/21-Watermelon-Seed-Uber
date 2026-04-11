@@ -1,7 +1,10 @@
 package com.team21.uber.driver.service;
 
+import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.repository.DriverRepository;
+import com.team21.uber.driver.repository.RideNativeRepository;
+import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
@@ -12,9 +15,11 @@ import java.util.Optional;
 public class DriverService {
 
     private final DriverRepository driverRepository;
+    private final RideNativeRepository rideNativeRepository;
 
-    public DriverService(DriverRepository driverRepository) {
+    public DriverService(DriverRepository driverRepository, RideNativeRepository rideNativeRepository) {
         this.driverRepository = driverRepository;
+        this.rideNativeRepository = rideNativeRepository;
     }
 
     public Optional<Driver> getDriverById(Long id) {
@@ -33,6 +38,16 @@ public class DriverService {
         }
 
         driver.setVehicleDetails(existingVehicleDetails);
+        return driverRepository.save(driver);
+    }
+
+    public boolean hasActiveRides(Long driverId) {
+        return rideNativeRepository.hasActiveRides(driverId);
+    }
+
+    @Transactional
+    public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
+        driver.setStatus(request.getStatus());
         return driverRepository.save(driver);
     }
 }
