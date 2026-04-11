@@ -2,9 +2,7 @@ package com.team21.uber.payment.controller;
 
 import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.dto.RevenueReportDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
@@ -54,12 +52,6 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/ride/{rideId}")
-    public ResponseEntity<PaymentDetailsDTO> processPayment(
-            @PathVariable Long rideId,
-            @RequestBody PaymentRequestDTO request) {
-        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);}
 
     @GetMapping("/{paymentId}/details")
     public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {
@@ -78,7 +70,6 @@ public class PaymentController {
     public ResponseEntity<RevenueReportDTO> getRevenueReport(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-
         RevenueReportDTO report = paymentService.getRevenueReport(startDate, endDate);
         return ResponseEntity.ok(report);
     }
@@ -92,10 +83,30 @@ public class PaymentController {
     }
 
     @PostMapping("/ride/{rideId}")
-    public ResponseEntity<PaymentDetailsDTO> processPayment(
+    public ResponseEntity<PaymentDetailsDTO> processPaymentForRide(
             @PathVariable Long rideId,
             @RequestBody PaymentRequestDTO request) {
         PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/user/{userId}/summary")
+    public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
+        return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
+    }
+
+    @PutMapping("/{id}/refund")
+    public ResponseEntity<Payment> refund(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        return ResponseEntity.ok(paymentService.processRefund(id, body.get("reason")));
+    }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<Payment>> search (
+            @RequestParam(required = false) String status,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime endDate){
+        return ResponseEntity.ok(paymentService.searchPayments(status, startDate, endDate));
     }
 }
