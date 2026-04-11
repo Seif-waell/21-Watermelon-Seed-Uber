@@ -72,7 +72,7 @@ public class DriverService {
 
     // End of S2-F4
 
-    //Start of S2-F6: Top Rated Driver Report
+    //Start of S2-F6: Top Rated Driver Report(DTO)
     public List<TopDriverDTO> getTopRatedDrivers(int limit) {
 
         List<Object[]> results = driverRepository.findTopRatedDrivers(limit);

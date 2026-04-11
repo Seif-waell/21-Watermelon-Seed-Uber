@@ -76,7 +76,7 @@ public class DriverController {
 
     // End of S2-F4
 
-    //Start of S2-F6
+    //Start of S2-F6 Top Rated Drivers
     @GetMapping("/reports/top-rated")
     public List<TopDriverDTO> getTopRatedDrivers(@RequestParam int limit) {
         return driverService.getTopRatedDrivers(limit);
