@@ -1,0 +1,95 @@
+package com.team21.uber.driver.service;
+
+import com.team21.uber.driver.model.Driver;
+import com.team21.uber.driver.model.DriverStatus;
+import com.team21.uber.driver.repository.DriverRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+@Service
+public class DriverService {
+
+    private final DriverRepository driverRepository;
+
+    public DriverService(DriverRepository driverRepository) {
+        this.driverRepository = driverRepository;
+    }
+
+    // CREATE DRIVER (NEW)
+    public Driver createDriver(Driver driver) {
+
+        // default safe values
+        if (driver.getStatus() == null) {
+            driver.setStatus(DriverStatus.OFFLINE);
+        }
+
+        if (driver.getRating() == null) {
+            driver.setRating(0.0);
+        }
+
+        if (driver.getTotalRatings() == null) {
+            driver.setTotalRatings(0);
+        }
+
+        return driverRepository.save(driver);
+    }
+
+    // SEARCH DRIVERS (status + min/max rating sorted DESC)
+    public List<Driver> searchDrivers(DriverStatus status, Double minRating, Double maxRating) {
+
+        // ✅ Validate range
+        if (minRating != null && maxRating != null && minRating > maxRating) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "minRating cannot be greater than maxRating"
+            );
+        }
+
+        // ✅ Default values if not provided
+        if (minRating == null) {
+            minRating = 0.0;
+        }
+
+        if (maxRating == null) {
+            maxRating = 5.0;
+        }
+
+        // ✅ Handle optional status
+        if (status != null) {
+            return driverRepository
+                    .findByStatusAndRatingBetweenOrderByRatingDesc(
+                            status,
+                            minRating,
+                            maxRating
+                    );
+        } else {
+            return driverRepository
+                    .findByRatingBetweenOrderByRatingDesc(
+                            minRating,
+                            maxRating
+                    );
+        }
+    }
+
+    // GET DRIVER RATING
+    public Double getDriverRating(Long driverId) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() ->
+                        new RuntimeException("Driver not found with id: " + driverId));
+
+        return driver.getRating();
+    }
+
+    // UPDATE DRIVER STATUS
+    public Driver updateDriverStatus(Long driverId, DriverStatus status) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() ->
+                        new RuntimeException("Driver not found with id: " + driverId));
+
+        driver.setStatus(status);
+        return driverRepository.save(driver);
+    }
+}
