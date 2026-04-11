@@ -11,12 +11,16 @@ import com.team21.uber.ride.repository.RideRepository;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import com.team21.uber.ride.dto.AddStopRequest;
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.dto.FareEstimateDTO;
 import com.team21.uber.ride.dto.FareEstimateRequest;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
+import com.team21.uber.ride.model.RideStop;
+import com.team21.uber.ride.model.RideStopStatus;
 import com.team21.uber.ride.repository.RideRepository;
+import com.team21.uber.ride.repository.RideStopRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +29,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 
@@ -33,9 +38,11 @@ import java.util.List;
 public class RideService {
 
     private final RideRepository rideRepository;
+    private final RideStopRepository rideStopRepository;
 
-    public RideService(RideRepository rideRepository) {
+    public RideService(RideRepository rideRepository, RideStopRepository rideStopRepository) {
         this.rideRepository = rideRepository;
+        this.rideStopRepository = rideStopRepository;
     }
   
     public Ride updateRideStatus(Long id, String status) {
@@ -266,6 +273,53 @@ public Ride assignDriver(Long rideId, Long driverId) {
         ride.setMetadata(updated.getMetadata());
         ride.setCompletedAt(updated.getCompletedAt());
         return rideRepository.save(ride);
+    }
+
+    // ── S3-F8 ──────────────────────────────────────────
+    @Transactional
+    public Ride addStops(Long rideId, List<AddStopRequest> stopRequests) {
+        // Find ride or 404
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // Validate ride status is REQUESTED or ACCEPTED
+        if (ride.getStatus() != RideStatus.REQUESTED && ride.getStatus() != RideStatus.ACCEPTED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot add stops to a ride that is not REQUESTED or ACCEPTED");
+        }
+
+        // Validate each stop has coordinates and address
+        for (AddStopRequest req : stopRequests) {
+            if (req.getLatitude() == null || req.getLongitude() == null
+                    || req.getAddress() == null || req.getAddress().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Each stop must have latitude, longitude, and address");
+            }
+        }
+
+        // Get current max stop order, new stops continue from there
+        int maxOrder = rideStopRepository.findMaxStopOrderByRideId(rideId);
+
+        // Create RideStop entities
+        List<RideStop> newStops = new ArrayList<>();
+        for (AddStopRequest req : stopRequests) {
+            maxOrder++;
+            RideStop stop = new RideStop();
+            stop.setLatitude(req.getLatitude());
+            stop.setLongitude(req.getLongitude());
+            stop.setAddress(req.getAddress());
+            stop.setMetadata(req.getMetadata());
+            stop.setStopOrder(maxOrder);
+            stop.setStatus(RideStopStatus.PENDING);
+            stop.setRide(ride);
+            newStops.add(stop);
+        }
+
+        // Save all stops
+        rideStopRepository.saveAll(newStops);
+
+        // Return updated ride with stops ordered by stopOrder
+        return rideRepository.findById(rideId).get();
     }
 
     public void deleteRide(Long id) {
