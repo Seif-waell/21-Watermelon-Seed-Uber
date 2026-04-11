@@ -4,10 +4,8 @@ import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.repository.UserRepository;
 import org.springframework.stereotype.Service;
-
 import java.util.ArrayList;
 import java.util.List;
-import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.user.model.SavedAddress;
 import com.team21.uber.user.dto.TopRiderDTO;
 import com.team21.uber.user.dto.UserProfileDTO;
@@ -25,9 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import com.team21.uber.user.dto.UserRideSummaryDTO;
 import java.time.LocalDateTime;
-import com.team21.uber.ride.repository.RideRepository;
 import java.util.stream.Collectors;
 
+import java.util.List;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -37,15 +35,13 @@ import java.util.Optional;
 public class UserService {
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
-    private final RideRepository rideRepository;
 
-    public UserService(UserRepository userRepository,
-                       SavedAddressRepository savedAddressRepository,
-                       RideRepository rideRepository) {
-        this.userRepository = userRepository;
+    public UserService(UserRepository repo,  SavedAddressRepository savedAddressRepository) {
+        this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
-        this.rideRepository = rideRepository;
     }
+
+
     public List<User> searchUsers(String name, String email, Role role) {
         if (isEmptyOrSpaces(name))  name = null;
         if (isEmptyOrSpaces(email)) email = null;
@@ -145,15 +141,9 @@ public class UserService {
                         HttpStatus.NOT_FOUND, "User not found"
                 ));
 
-        List<RideStatus> activeStatuses = List.of(
-                RideStatus.REQUESTED,
-                RideStatus.ACCEPTED,
-                RideStatus.IN_PROGRESS
-        );
+        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
 
-        boolean hasActiveRides = rideRepository.existsByUserIdAndStatusIn(id, activeStatuses);
-
-        if (hasActiveRides) {
+        if (activeRideCount != null && activeRideCount > 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "User has active rides"
@@ -188,9 +178,11 @@ public class UserService {
                     "lang must not be blank"
             );
         }
+
         if (minRides == null) {
             minRides = 0;
         }
+
         return userRepository.findUsersByLanguageAndMinCompletedRides(
                 lang.trim(),
                 minRides

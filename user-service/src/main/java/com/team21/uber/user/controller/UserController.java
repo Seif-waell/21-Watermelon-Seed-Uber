@@ -69,6 +69,7 @@ public class UserController {
     public User deactivateUser(@PathVariable Long id) {
         return userService.deactivateUser(id);
     }
+
     @GetMapping("/preferences/language")
     public ResponseEntity<List<User>> getUsersByLanguage(
             @RequestParam String lang,
@@ -77,8 +78,6 @@ public class UserController {
         return ResponseEntity.ok(userService.getUsersByLanguageAndMinRides(lang, minRides)
         );
     }
-
-
     @GetMapping("/reports/top-riders")
     public ResponseEntity<List<TopRiderDTO>> getTopRiders(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,

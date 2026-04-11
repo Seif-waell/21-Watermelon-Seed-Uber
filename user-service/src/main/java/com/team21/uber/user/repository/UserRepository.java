@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import java.time.LocalDateTime;
 import java.util.List;
 import java.time.LocalDateTime;
 
@@ -24,6 +26,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findUsersByLanguageAndMinCompletedRides(
             @Param("lang") String lang,
             @Param("minRides") Integer minRides
+    );
     ); // ✅ FIX HERE
 
     @Query("""
@@ -75,4 +78,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("endDate") LocalDateTime endDate,
             @Param("limit") int limit
     );
+
+    @Query(value = """
+        SELECT COUNT(*)
+        FROM rides
+        WHERE user_id = :userId
+          AND status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
+        """, nativeQuery = true)
+    Long countActiveRidesByUserId(@Param("userId") Long userId);
 }
