@@ -1,5 +1,16 @@
 package com.team21.uber.ride.service;
 
+
+import com.team21.uber.ride.model.Ride;
+
+import com.team21.uber.ride.model.RideStatus;
+
+import com.team21.uber.ride.repository.RideRepository;
+
+
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
@@ -20,7 +31,7 @@ public class RideService {
     public RideService(RideRepository rideRepository) {
         this.rideRepository = rideRepository;
     }
-
+  
     public Ride updateRideStatus(Long id, String status) {
         Ride ride = rideRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
@@ -33,7 +44,30 @@ public class RideService {
 
         return rideRepository.save(ride);
     }
+  
+  
+// ── S3-f1 ──────────────────────────────────────────
+    public List<Ride> searchRides(
+            String status,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
 
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(23, 59, 59);
+
+        if (status != null) {
+            RideStatus rideStatus = RideStatus.valueOf(status.toUpperCase());
+            return rideRepository
+                    .findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(
+                            rideStatus, start, end
+                    );
+        }
+
+        return rideRepository
+                .findByRequestedAtBetweenOrderByRequestedAtDesc(start, end);
+    }
+ 
 
 // ── S3-f4 ──────────────────────────────────────────
     @Transactional

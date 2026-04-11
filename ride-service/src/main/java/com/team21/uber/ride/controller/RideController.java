@@ -1,5 +1,16 @@
 package com.team21.uber.ride.controller;
 
+
+
+import com.team21.uber.ride.model.Ride;
+import com.team21.uber.ride.service.RideService;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/rides")
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
@@ -23,11 +34,23 @@ public class RideController {
     public RideController(RideService rideService) {
         this.rideService = rideService;
     }
-
-    @PutMapping("/{id}/status")
+  
+  
+    @PutMapping("/{id}/status") //neshofha ba3den
     public Ride updateRideStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return rideService.updateRideStatus(id, body.get("status"));
     }
+  
+ // ── S3-f1 ──────────────────────────────────────────
+    @GetMapping("/search")
+    public List<Ride> searchRides(
+            @RequestParam(required = false) String status,
+            @RequestParam LocalDate startDate,
+            @RequestParam LocalDate endDate
+    ) {
+        return rideService.searchRides(status, startDate, endDate);
+    }
+  
    
   
     // ── S3-f4 ──────────────────────────────────────────
