@@ -3,14 +3,30 @@ package com.team21.uber.payment.service;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.model.*;
+import com.team21.uber.payment.dto.AppliedCouponDTO;
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.model.Payment;
+import com.team21.uber.payment.model.PaymentCoupon;
+import com.team21.uber.payment.dto.RevenueReportDTO;
+import com.team21.uber.payment.dto.AppliedCouponDTO;
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.dto.PaymentRequestDTO;
+import com.team21.uber.payment.model.*;
+import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
+import com.team21.uber.payment.model.Payment;
+import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+import org.springframework.transaction.annotation.Transactional;
+
+
+
+
 
 
 import com.team21.uber.payment.repository.RideRepository;
-import jakarta.transaction.Transactional;
-import org.springframework.data.rest.webmvc.ResourceNotFoundException;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -18,17 +34,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+
 import java.time.LocalTime;
 import java.util.LinkedHashMap;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+
 
 @Service
 public class PaymentService {
@@ -72,7 +87,275 @@ public class PaymentService {
         getPaymentById(id);
         paymentRepository.deleteById(id);
     }
+
+    public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
+
+        // 1. Validate date range
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "startDate must not be after endDate"
+            );
+        }
+
+        // 2. Convert LocalDate → LocalDateTime (full-day range)
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+
+        // 3. Completed payments
+        Double totalRevenue = paymentRepository.sumAmountByStatusAndDateRange(
+                PaymentStatus.COMPLETED, start, end);
+
+        Long totalTransactions = paymentRepository.countByStatusAndDateRange(
+                PaymentStatus.COMPLETED, start, end);
+
+        // 4. Refunded payments
+        Double refundedAmount = paymentRepository.sumAmountByStatusAndDateRange(
+                PaymentStatus.REFUNDED, start, end);
+
+        Long refundCount = paymentRepository.countByStatusAndDateRange(
+                PaymentStatus.REFUNDED, start, end);
+
+        // 5. Null safety (important because SUM can return null)
+        totalRevenue = (totalRevenue == null) ? 0.0 : totalRevenue;
+        totalTransactions = (totalTransactions == null) ? 0L : totalTransactions;
+        refundedAmount = (refundedAmount == null) ? 0.0 : refundedAmount;
+        refundCount = (refundCount == null) ? 0L : refundCount;
+
+        // 6. Derived metric
+        Double averagePayment =
+                totalTransactions == 0 ? 0.0 : totalRevenue / totalTransactions;
+
+        // 7. Build response
+        return new RevenueReportDTO(
+                totalRevenue,
+                totalTransactions,
+                averagePayment,
+                refundedAmount,
+                refundCount
+        );
+    }
+
+
     @Transactional
+    public PaymentDetailsDTO applyCoupon(Long paymentId, Long couponId) {
+
+        // a. Find payment
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new  ResponseStatusException(HttpStatus.NOT_FOUND,"Payment not found with id: " + paymentId));
+
+        // b. Payment must be PENDING
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot apply coupon to a completed/cancelled payment");
+        }
+
+        // c. Find coupon
+        Coupon coupon = couponRepository.findById(couponId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Coupon not found with id: " + couponId));
+
+        // d. Validate coupon usability
+        if (!coupon.getActive()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Coupon is not active");
+        }
+        if (coupon.getExpiryDate().isBefore(LocalDateTime.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Coupon has expired");
+        }
+        if (coupon.getCurrentUses() >= coupon.getMaxUses()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Coupon usage limit reached");
+        }
+
+        // e. Check duplicate
+        if (paymentCouponRepository.existsByPaymentIdAndCouponId(paymentId, couponId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Coupon already applied");
+        }
+
+        // f. Calculate discount
+        double discount;
+        if (coupon.getDiscountType() == DiscountType.PERCENTAGE) {
+            discount = payment.getAmount() * coupon.getDiscountValue() / 100.0;
+        } else {
+            discount = coupon.getDiscountValue();
+        }
+        // Cap discount at payment amount
+        if (discount > payment.getAmount()) {
+            discount = payment.getAmount();
+        }
+
+        // g. Create join entity
+        PaymentCoupon paymentCoupon = new PaymentCoupon();
+        paymentCoupon.setPayment(payment);
+        paymentCoupon.setCoupon(coupon);
+        paymentCoupon.setDiscountApplied(discount);
+        paymentCoupon.setAppliedAt(LocalDateTime.now());
+
+        // h. Increment coupon uses
+        coupon.setCurrentUses(coupon.getCurrentUses() + 1);
+
+        // i. Save both
+        paymentCouponRepository.save(paymentCoupon);
+        couponRepository.save(coupon);
+
+        // j. Re-fetch payment to get fresh coupon list and return
+        Payment updated = paymentRepository.findById(paymentId).get();
+        return toDTO(updated);
+    }
+
+    private PaymentDetailsDTO toDTO(Payment payment) {
+
+        double totalDiscount = payment.getPaymentCoupons()
+                .stream()
+                .mapToDouble(PaymentCoupon::getDiscountApplied)
+                .sum();
+
+        double finalAmount = payment.getAmount() - totalDiscount;
+
+        List<AppliedCouponDTO> coupons = payment.getPaymentCoupons()
+                .stream()
+                .map(pc -> new AppliedCouponDTO(
+                        pc.getCoupon().getCode(),
+                        pc.getCoupon().getDiscountType(),
+                        pc.getDiscountApplied(),
+                        pc.getAppliedAt()
+                ))
+                .toList();
+
+        return new PaymentDetailsDTO(
+                payment.getId(),
+                payment.getRideId(),
+                payment.getUserId(),
+                payment.getAmount(),
+                payment.getMethod(),
+                payment.getStatus(),
+                payment.getTransactionDetails(),
+                coupons,
+                totalDiscount,
+                finalAmount
+        );
+    }
+
+
+
+    public UserPaymentSummaryDTO getUserPaymentSummary(Long userId){
+
+        if (paymentRepository.countUsersById(userId) ==0){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+
+        List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
+        Map<String, Double> methodBreakdown = new LinkedHashMap<>();
+        int totalPayment = 0;
+        double totalAmount = 0.0;
+
+        for (Object[] row : rows){
+            String method = (String) row[0];
+            long count = ((Number) row[1]).longValue();
+            double sum = ((Number)row[2]).doubleValue();
+            methodBreakdown.put(method, sum);
+            totalPayment += count;
+            totalAmount += sum;
+        }
+
+        return new UserPaymentSummaryDTO(userId, totalPayment, totalAmount, methodBreakdown);
+
+    }
+
+    @Transactional
+    public Payment processRefund(Long id, String reason) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        if (payment.getStatus() != PaymentStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only COMPLETED payments can be refunded");
+        }
+
+        payment.setStatus(PaymentStatus.REFUNDED);
+
+        Map<String, Object> details = payment.getTransactionDetails();
+        if (details == null) details = new HashMap<>();
+        details.put("refundReason", reason);
+        details.put("refundedAt", LocalDateTime.now().toString());
+        payment.setTransactionDetails(details);
+
+        return paymentRepository.save(payment);
+    }
+
+    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
+        return paymentRepository.searchByStatusAndDateRange(status, start, end);
+    }
+
+    @Transactional
+    public Payment retryPayment(Long id) {
+        Payment payment = getPaymentById(id);
+
+        if (payment.getStatus() != PaymentStatus.FAILED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only failed payments can be retried. Current status: " + payment.getStatus());
+        }
+
+        payment.setStatus(PaymentStatus.COMPLETED);
+
+        Map<String, Object> transactionDetails = payment.getTransactionDetails();
+        if (transactionDetails == null) {
+            transactionDetails = new HashMap<>();
+        }
+
+        Object retryAttemptObj = transactionDetails.get("retryAttempt");
+        int currentRetryAttempt = 0;
+        if (retryAttemptObj instanceof Number) {
+            currentRetryAttempt = ((Number) retryAttemptObj).intValue();
+        }
+
+        transactionDetails.put("retryAttempt", currentRetryAttempt + 1);
+        transactionDetails.put("gatewayResponse", "approved");
+
+        payment.setTransactionDetails(transactionDetails);
+
+        return paymentRepository.save(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public PaymentDetailsDTO getPaymentDetails(Long paymentId) {
+        Payment payment = paymentRepository.findByIdWithCoupons(paymentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        List<AppliedCouponDTO> appliedCoupons = new ArrayList<>();
+        double totalDiscount = 0.0;
+
+        List<PaymentCoupon> paymentCoupons = payment.getPaymentCoupons();
+        if (paymentCoupons != null && !paymentCoupons.isEmpty()) {
+            appliedCoupons = paymentCoupons.stream()
+                    .map(pc -> new AppliedCouponDTO(
+                            pc.getCoupon().getCode(),
+                            pc.getCoupon().getDiscountType(),
+                            pc.getDiscountApplied(),
+                            pc.getAppliedAt()
+                    ))
+                    .collect(Collectors.toList());
+
+            totalDiscount = paymentCoupons.stream()
+                    .mapToDouble(PaymentCoupon::getDiscountApplied)
+                    .sum();
+        }
+
+        double finalAmount = payment.getAmount() - totalDiscount;
+
+        return new PaymentDetailsDTO(
+                payment.getId(),
+                payment.getRideId(),
+                payment.getUserId(),
+                payment.getAmount(),
+                payment.getMethod(),
+                payment.getStatus(),
+                payment.getTransactionDetails(),
+                appliedCoupons,
+                totalDiscount,
+                finalAmount
+        );
+    }
+
+
+@Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
 
         // 1. Find ride via shared DB
@@ -117,19 +400,24 @@ public class PaymentService {
         // 6. Save
         Payment saved = paymentRepository.save(payment);
 
-        // 7. Return DTO
-        return new PaymentDetailsDTO(
-                saved.getId(),
-                saved.getRideId(),
-                saved.getUserId(),
-                saved.getAmount(),
-                saved.getMethod(),
-                saved.getStatus(),
-                saved.getTransactionDetails(),
-                new ArrayList<>(),
-                0.0,
-                saved.getAmount()
-        );
+
+    return new PaymentDetailsDTO(
+            saved.getId(),
+            saved.getRideId(),
+            saved.getUserId(),
+            saved.getAmount(),
+            saved.getMethod(),
+            saved.getStatus(),
+            saved.getTransactionDetails(),
+            new ArrayList<>(), // appliedCoupons (empty for now)
+            0.0,               // totalDiscount
+            saved.getAmount()  // finalAmount
+    );
     }
+
+
+
+
+
 
 }
