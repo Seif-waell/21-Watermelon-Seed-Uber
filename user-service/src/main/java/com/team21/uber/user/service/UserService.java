@@ -13,7 +13,6 @@ import com.team21.uber.user.dto.SavedAddressDTO;
 import com.team21.uber.user.model.UserStatus;
 import com.team21.uber.user.repository.SavedAddressRepository;
 import com.team21.uber.user.repository.UserRepository;
-import com.team21.uber.ride.repository.RideRepository;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.repository.SavedAddressRepository;
 import jakarta.transaction.Transactional;
