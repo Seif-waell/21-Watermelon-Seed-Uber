@@ -48,6 +48,7 @@ public class Payment {
 
     // Getters and Setters
     public Long getId() { return id; }
+
     // MALAK -- el mafrood no setter sa7?!!
     public void setId(Long id) { this.id = id; }
 

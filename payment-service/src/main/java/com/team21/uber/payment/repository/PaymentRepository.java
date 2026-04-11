@@ -3,9 +3,53 @@ package com.team21.uber.payment.repository;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
     /// 🍉
     Optional<Payment> findByRideId(Long rideId);
+    @Query("SELECT p FROM Payment p " +
+            "LEFT JOIN FETCH p.paymentCoupons pc " +
+            "LEFT JOIN FETCH pc.coupon c " +
+            "WHERE p.id = :id")
+    Optional<Payment> findByIdWithCoupons(@Param("id") Long id);
+    // F6
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p " +
+            "WHERE p.status = :status AND p.createdAt BETWEEN :start AND :end")
+    Double sumAmountByStatusAndDateRange(@Param("status") PaymentStatus status,
+                                         @Param("start") LocalDateTime start,
+                                         @Param("end") LocalDateTime end);
+
+    @Query("SELECT COUNT(p) FROM Payment p " +
+            "WHERE p.status = :status AND p.createdAt BETWEEN :start AND :end")
+    Long countByStatusAndDateRange(@Param("status") PaymentStatus status,
+                                   @Param("start") LocalDateTime start,
+                                   @Param("end") LocalDateTime end);
+
+    @Query(value = "SELECT COUNT(*) FROM users WHERE id = :userId", nativeQuery = true)
+    Long countUsersById(@Param("userId") Long userId);
+
+    @Query(value = """
+        SELECT method, COUNT(*) as count, SUM(amount) as total
+        FROM payments
+        WHERE user_id = :userId AND status = 'COMPLETED'
+        GROUP BY method
+        """, nativeQuery = true)
+    List<Object[]> getCompletedPaymentsByMethod(@Param("userId") Long userId);
+
+    @Query(value = """
+        SELECT * FROM payments
+        WHERE created_at BETWEEN :start AND :end
+        AND (:status IS NULL OR status = :status)
+        ORDER BY created_at DESC
+        """, nativeQuery = true)
+    List<Payment> searchByStatusAndDateRange(
+            @Param("status") String status,
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end);
 }

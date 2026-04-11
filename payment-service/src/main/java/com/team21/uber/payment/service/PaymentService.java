@@ -1,8 +1,6 @@
 package com.team21.uber.payment.service;
 
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.PaymentRequestDTO;
-import com.team21.uber.payment.model.*;
+import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
@@ -12,10 +10,19 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,64 +68,4 @@ public class PaymentService {
         paymentRepository.deleteById(id);
     }
 
-    /// 🍉
-//    @Transactional
-//    public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
-//
-//        // 1. Find ride first (REQUIRED)
-//        Ride ride = rideRepository.findById(rideId)
-//                .orElseThrow(() -> new ResponseStatusException(
-//                        HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId));
-//
-//        // 2. Must be COMPLETED
-//        if (ride.getStatus() != RideStatus.COMPLETED) {
-//            throw new ResponseStatusException(
-//                    HttpStatus.BAD_REQUEST,
-//                    "Ride is not completed. Current status: " + ride.getStatus());
-//        }
-//
-//        // 3. Find payment for ride
-//        Payment payment = paymentRepository.findByRideId(rideId)
-//                .orElseThrow(() -> new ResponseStatusException(
-//                        HttpStatus.NOT_FOUND, "Payment not found for ride: " + rideId));
-//
-//        // 4. Already paid check
-//        if (payment.getStatus() == PaymentStatus.COMPLETED) {
-//            throw new ResponseStatusException(
-//                    HttpStatus.BAD_REQUEST, "already paid");
-//        }
-//
-//        // 5. Set payment data
-//        payment.setMethod(PaymentMethod.valueOf(request.getMethod()));
-//        payment.setStatus(PaymentStatus.COMPLETED);
-//
-//        Map<String, Object> details = new HashMap<>();
-//        details.put("gatewayResponse", "SUCCESS");
-//        details.put("receiptUrl", "https://receipt.example.com/" + payment.getId());
-//        details.put("method", request.getMethod());
-//        details.put("processedAt", LocalDateTime.now().toString());
-//
-//        if (request.getCardLastFour() != null) {
-//            details.put("cardLastFour", request.getCardLastFour());
-//        }
-//
-//        payment.setTransactionDetails(details);
-//
-//        // 6. Save
-//        Payment saved = paymentRepository.save(payment);
-//
-//        // 7. Return DTO
-//        return new PaymentDetailsDTO(
-//                saved.getId(),
-//                saved.getRideId(),
-//                saved.getUserId(),
-//                saved.getAmount(),
-//                saved.getMethod(),
-//                saved.getStatus(),
-//                saved.getTransactionDetails(),
-//                new ArrayList<>(),
-//                0.0,
-//                saved.getAmount()
-//        );
-//    }
 }

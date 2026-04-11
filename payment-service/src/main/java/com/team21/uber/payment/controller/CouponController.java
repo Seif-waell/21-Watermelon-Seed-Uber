@@ -1,5 +1,6 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.CouponUsageDTO;
 import com.team21.uber.payment.model.Coupon;
 import com.team21.uber.payment.service.CouponService;
 import org.springframework.http.HttpStatus;
@@ -41,5 +42,12 @@ public class CouponController {
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         couponService.deleteCoupon(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/top-used")
+    public ResponseEntity<List<CouponUsageDTO>> getTopUsedCoupons(
+            @RequestParam(defaultValue = "10") int limit) {
+        List<CouponUsageDTO> topCoupons = couponService.getTopUsedCoupons(limit);
+        return ResponseEntity.ok(topCoupons);
     }
 }
