@@ -8,23 +8,15 @@ import com.team21.uber.ride.dto.RideDetailsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
 
-import com.team21.uber.ride.service.RideService;
-import com.team21.uber.ride.dto.AddStopRequest;
-import com.team21.uber.ride.dto.FareEstimateDTO;
-import com.team21.uber.ride.dto.FareEstimateRequest;
-import com.team21.uber.ride.model.Ride;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
-import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDateTime;
 import org.springframework.http.HttpStatus;
 
-Qimport java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.List;
+
 import java.util.Map;
 
 @RestController
