@@ -2,15 +2,14 @@ package com.team21.uber.driver.service;
 
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
 import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.repository.DriverRepository;
 import com.team21.uber.driver.repository.RideNativeRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.stereotype.Service;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class DriverService {
@@ -61,6 +60,26 @@ public class DriverService {
     }
 
     // End of S2-F4
+
+    //Start of S2-F6: Top Rated Driver Report
+    public List<TopDriverDTO> getTopRatedDrivers(int limit) {
+
+        List<Object[]> results = driverRepository.findTopRatedDrivers(limit);
+
+        List<TopDriverDTO> topDrivers = new ArrayList<>();
+
+        for (Object[] row : results) {
+            Long driverId = ((Number) row[0]).longValue();
+            String name = (String) row[1];
+            Double rating = ((Number) row[2]).doubleValue();
+            Long totalRides = ((Number) row[3]).longValue();
+
+            topDrivers.add(new TopDriverDTO(driverId, name, rating, totalRides));
+        }
+
+        return topDrivers;
+    }
+    //End of S2-F6
 
 
     // Start of S2-F7: Rate a Driver After Ride
