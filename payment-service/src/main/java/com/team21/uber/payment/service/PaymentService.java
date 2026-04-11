@@ -45,6 +45,18 @@ public class PaymentService {
     }
 
     public Payment createPayment(Payment payment) {
+        if (payment.getStatus() == null) {
+            payment.setStatus(PaymentStatus.PENDING);
+        }
+        if (payment.getCreatedAt() == null) {
+            payment.setCreatedAt(LocalDateTime.now());
+        }
+        if (payment.getTransactionDetails() == null) {
+            payment.setTransactionDetails(new HashMap<>());
+        }
+        if (payment.getPaymentCoupons() == null) {
+            payment.setPaymentCoupons(new ArrayList<>());
+        }
         return paymentRepository.save(payment);
     }
 
@@ -59,10 +71,20 @@ public class PaymentService {
 
     public Payment updatePayment(Long id, Payment updated) {
         Payment existing = getPaymentById(id);
-        existing.setAmount(updated.getAmount());
-        existing.setMethod(updated.getMethod());
-        existing.setStatus(updated.getStatus());
-        existing.setTransactionDetails(updated.getTransactionDetails());
+
+        if (updated.getAmount() != null) {
+            existing.setAmount(updated.getAmount());
+        }
+        if (updated.getMethod() != null) {
+            existing.setMethod(updated.getMethod());
+        }
+        if (updated.getStatus() != null) {
+            existing.setStatus(updated.getStatus());
+        }
+        if (updated.getTransactionDetails() != null) {
+            existing.setTransactionDetails(updated.getTransactionDetails());
+        }
+
         return paymentRepository.save(existing);
     }
 

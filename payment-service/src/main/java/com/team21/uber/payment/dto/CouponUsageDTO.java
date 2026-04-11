@@ -14,8 +14,10 @@ public class CouponUsageDTO {
     private Boolean active;
     private Boolean expired;
 
-    public CouponUsageDTO(Long couponId, String code, DiscountType discountType, Double discountValue,
-                          Integer timesUsed, Double totalDiscountGiven, Boolean active, LocalDateTime expiryDate) {
+    public CouponUsageDTO(Long couponId, String code, DiscountType discountType,
+                          Double discountValue, Integer timesUsed,
+                          Double totalDiscountGiven, Boolean active,
+                          LocalDateTime expiryDate) {
         this.couponId = couponId;
         this.code = code;
         this.discountType = discountType;
