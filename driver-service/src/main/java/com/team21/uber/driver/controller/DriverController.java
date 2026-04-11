@@ -54,4 +54,13 @@ public class DriverController {
                 driverService.updateDriverStatus(driverId, status)
         );
     }
+    @GetMapping("/vehicle-type")
+    public ResponseEntity<List<Driver>> getDriversByVehicleType(
+        @RequestParam String type,
+        @RequestParam(required = false) DriverStatus status) {
+
+    return ResponseEntity.ok(
+            driverService.getDriversByVehicleType(type, status)
+    );
+}
 }
