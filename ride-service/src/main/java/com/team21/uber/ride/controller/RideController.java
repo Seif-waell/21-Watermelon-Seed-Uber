@@ -40,6 +40,8 @@ public class RideController {
     public Ride updateRideStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return rideService.updateRideStatus(id, body.get("status"));
     }
+
+  
   
  // ── S3-f1 ──────────────────────────────────────────
     @GetMapping("/search")
@@ -51,6 +53,13 @@ public class RideController {
         return rideService.searchRides(status, startDate, endDate);
     }
   
+    // S3-F2
+    @PutMapping("/{rideId}/assign")
+    public ResponseEntity<Ride> assignDriver(
+            @PathVariable Long rideId,
+            @RequestParam Long driverId) {
+        return ResponseEntity.ok(rideService.assignDriver(rideId, driverId));
+    }
    
   
     // ── S3-f4 ──────────────────────────────────────────

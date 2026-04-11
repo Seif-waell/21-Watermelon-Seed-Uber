@@ -15,6 +15,9 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.transaction.annotation.Transactional;
+
+
   
 @Repository
 public interface RideRepository extends JpaRepository<Ride, Long> {
@@ -32,6 +35,22 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
   
   
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
+
+
+
+    // S3-F2: check driver exists and get their status (cross-service native SQL)
+    @Query(value = "SELECT id, status FROM drivers WHERE id = :driverId",
+            nativeQuery = true)
+    Object[] findDriverById(@Param("driverId") Long driverId);
+
+    // S3-F2: update driver status (cross-service native SQL)
+    @Modifying
+    @Transactional
+    @Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId",
+            nativeQuery = true)
+    void updateDriverStatus(@Param("driverId") Long driverId,
+                            @Param("status") String status);
+
 
   // ── S3-f4 ──────────────────────────────────────────
 
