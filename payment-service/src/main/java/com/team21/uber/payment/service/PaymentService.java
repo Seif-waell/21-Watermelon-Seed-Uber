@@ -1,5 +1,8 @@
 package com.team21.uber.payment.service;
 
+import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.dto.PaymentRequestDTO;
+import com.team21.uber.payment.model.*;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.model.Payment;
@@ -14,11 +17,17 @@ import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+
+
+import jakarta.transaction.Transactional;
+import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -336,5 +345,81 @@ public class PaymentService {
                 finalAmount
         );
     }
+
+    @Transactional
+    public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
+
+        // 1. Find payment for this ride — 404 if not found (implies ride doesn't exist or never completed)
+        Payment payment = paymentRepository.findByRideId(rideId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId));
+
+
+        try {
+            // 2. Payment must be PENDING — means ride completed but not yet paid
+            //    Any other status means either already paid or ride wasn't completed
+            if (payment.getStatus() == PaymentStatus.COMPLETED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
+            }
+
+            if (payment.getStatus() != PaymentStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not completed. Current status: " + payment.getStatus());
+            }
+
+            // 3. Set method from request
+            payment.setMethod(PaymentMethod.valueOf(request.getMethod()));
+
+            // 4. Set status to COMPLETED
+            payment.setStatus(PaymentStatus.COMPLETED);
+
+        // 5. Populate JSONB transactionDetails
+        Map<String, Object> details = new HashMap<>();
+        details.put("gatewayResponse",payment.getStatus() );
+        details.put("method", request.getMethod());
+
+        // doesnt make sense !!!!!!!!!!!!!!!
+        details.put("receiptUrl", "https://receipt.example.com/" + payment.getId());
+
+            if (request.getCardLastFour() != null) {
+            details.put("cardLastFour", request.getCardLastFour());
+        }
+        payment.setTransactionDetails(details);
+
+        // 6. Save and return
+        Payment saved = paymentRepository.save(payment);
+        return new PaymentDetailsDTO(
+                    saved.getId(),
+                    saved.getRideId(),
+                    saved.getUserId(),
+                    saved.getAmount(),
+                    saved.getMethod(),
+                    saved.getStatus(),
+                    saved.getTransactionDetails(),
+                    new ArrayList<>(), // appliedCoupons (empty for now)
+                    0.0,               // totalDiscount
+                    saved.getAmount()  // finalAmount
+            );
+        }
+
+        catch (RuntimeException ex) {
+
+            Map<String, Object> details = payment.getTransactionDetails();
+            if (details == null) details = new HashMap<>();
+
+            details.put("gatewayResponse", "FAILED");
+            details.put("failureReason", ex.getMessage());
+            if (request.getCardLastFour() != null) {
+                details.put("cardLastFour", request.getCardLastFour());
+            }
+
+            payment.setTransactionDetails(details);
+            payment.setStatus(PaymentStatus.FAILED);
+
+            paymentRepository.save(payment);
+
+            throw ex;
+        }
+
+    }
+
 
 }
