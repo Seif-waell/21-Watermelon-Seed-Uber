@@ -13,7 +13,9 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
 
 @Service
@@ -182,6 +184,16 @@ public class DeliveryService {
         }
     }
 
+    private void validateDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new BadRequestException("startDate and endDate are required");
+        }
+
+        if (startDate.isAfter(endDate)) {
+            throw new BadRequestException("startDate must be before or equal to endDate");
+        }
+    }
+
     private double calculateDistanceKm(double sourceLatitude, double sourceLongitude, double targetLatitude, double targetLongitude) {
         double latDifference = targetLatitude - sourceLatitude;
         double lonDifference = targetLongitude - sourceLongitude;
@@ -241,6 +253,24 @@ public class DeliveryService {
                 .stream()
                 .map(DeliveryResponse::fromEntity)
                 .toList();
+    }
+
+    public List<DeliveryResponse> getLocationHistory(LocalDate startDate, LocalDate endDate, Long driverId) {
+        validateDateRange(startDate, endDate);
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+
+        List<Delivery> locations;
+        if (driverId != null) {
+            validateDriverId(driverId);
+            ensureDriverExists(driverId);
+            locations = deliveryRepository.findByDriverIdAndTimestampBetweenOrderByTimestampAsc(driverId, start, end);
+        } else {
+            locations = deliveryRepository.findByTimestampBetweenOrderByTimestampAsc(start, end);
+        }
+
+        return locations.stream().map(DeliveryResponse::fromEntity).toList();
     }
 
     private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
