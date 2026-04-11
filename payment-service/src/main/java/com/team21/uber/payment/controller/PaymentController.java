@@ -1,9 +1,8 @@
 package com.team21.uber.payment.controller;
 
+import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.RevenueReportDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
+import com.team21.uber.payment.service.CouponService;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -21,9 +20,11 @@ import java.util.Map;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final CouponService couponService;
 
-    public PaymentController(PaymentService paymentService) {
+    public PaymentController(PaymentService paymentService, CouponService couponService) {
         this.paymentService = paymentService;
+        this.couponService = couponService;
     }
 
     @PostMapping
@@ -97,8 +98,17 @@ public class PaymentController {
     @GetMapping("/search")
     public ResponseEntity<List<Payment>> search (
             @RequestParam(required = false) String status,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime endDate){
-        return ResponseEntity.ok(paymentService.searchPayments(status, startDate, endDate));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)LocalDate startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)LocalDate endDate){
+        LocalDateTime start = (startDate != null) ? startDate.atStartOfDay() : LocalDateTime.MIN;
+        LocalDateTime end = (endDate != null) ? endDate.atTime(23, 59, 59) : LocalDateTime.MAX;
+
+        return ResponseEntity.ok(paymentService.searchPayments(status, start, end));
+    }
+
+    @GetMapping("/coupons/top-used")
+    public ResponseEntity<List<CouponUsageDTO>> getTopUsedCoupons(
+            @RequestParam(defaultValue = "10") int limit) {
+        return ResponseEntity.ok(couponService.getTopUsedCoupons(limit));
     }
 }
