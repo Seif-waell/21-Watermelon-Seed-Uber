@@ -1,0 +1,153 @@
+### Create a completed payment
+### Setup: Create payment 1 - COMPLETED March 10
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 1,
+  "userId": 1,
+  "amount": 85.0,
+  "method": "CREDIT_CARD",
+  "status": "COMPLETED",
+  "createdAt": "2026-03-10T09:00:00"
+}
+
+###
+
+### Create a pending payment
+### Setup: Create payment 2 - COMPLETED March 20
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 2,
+  "userId": 1,
+  "amount": 50.0,
+  "method": "CASH",
+  "status": "PENDING",
+  "createdAt": "2026-03-12T10:00:00"
+}
+
+###
+
+### Create a failed payment
+  "amount": 120.0,
+  "method": "WALLET",
+  "status": "COMPLETED",
+  "createdAt": "2026-03-20T14:00:00"
+}
+
+###
+
+### Setup: Create payment 3 - REFUNDED March 15
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 3,
+  "userId": 2,
+  "amount": 70.0,
+  "method": "WALLET",
+  "status": "FAILED",
+  "createdAt": "2026-03-14T11:00:00"
+}
+
+###
+
+###  Refund the completed payment - expect 200, status=REFUNDED
+PUT http://localhost:8080/api/payments/6/refund
+Content-Type: application/json
+
+{
+  "reason": "driver no show"
+}
+
+###
+
+### Try refunding again - expect 400 (already REFUNDED)
+PUT http://localhost:8080/api/payments/6/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Try refunding a pending payment - expect 400
+PUT http://localhost:8080/api/payments/7/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Try refunding a failed payment - expect 400
+PUT http://localhost:8080/api/payments/8/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Non-existent payment - expect 404
+PUT http://localhost:8080/api/payments/999/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### Get the refunded payment
+GET http://localhost:8080/api/payments/6
+  "amount": 60.0,
+  "method": "CREDIT_CARD",
+  "status": "REFUNDED",
+  "createdAt": "2026-03-15T11:00:00"
+}
+
+###
+
+### Setup: Create payment 4 - COMPLETED February 5
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 4,
+  "userId": 1,
+  "amount": 50.0,
+  "method": "CASH",
+  "status": "COMPLETED",
+  "createdAt": "2026-02-05T10:00:00"
+}
+
+###
+
+### Setup: Create payment 5 - COMPLETED February 18
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 5,
+  "userId": 2,
+  "amount": 75.0,
+  "method": "CREDIT_CARD",
+  "status": "COMPLETED",
+  "createdAt": "2026-02-18T16:00:00"
+}
+
+###
+
+### Test (b): COMPLETED in March - expect 2 results, March 20 first
+GET http://localhost:8080/api/payments/search?status=COMPLETED&startDate=2026-03-01T00:00:00&endDate=2026-03-31T23:59:59
+
+###
+
+### Test (c): All payments in March - expect 3 results (2 COMPLETED + 1 REFUNDED)
+GET http://localhost:8080/api/payments/search?startDate=2026-03-01T00:00:00&endDate=2026-03-31T23:59:59
