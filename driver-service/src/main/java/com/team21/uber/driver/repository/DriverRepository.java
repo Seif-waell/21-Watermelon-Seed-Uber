@@ -4,12 +4,10 @@ import com.team21.uber.driver.model.Driver;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
-import org.springframework.stereotype.Repository;
 
-import java.time.LocalDateTime;
 import java.util.List;
+import java.time.LocalDateTime;
 
-@Repository
 public interface DriverRepository extends JpaRepository<Driver, Long> {
     @Query(value = """
     SELECT COUNT(*) AS total_rides,
@@ -25,4 +23,21 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
             @Param("startDate") LocalDateTime startDate,
             @Param("endDate") LocalDateTime endDate
     );
+
+    @Query(value = """
+    SELECT d.id, d.name, d.rating, COUNT(r.id) as total_rides
+    FROM drivers d
+    LEFT JOIN rides r ON d.id = r.driver_id AND r.status = 'COMPLETED'
+    GROUP BY d.id, d.name, d.rating
+    ORDER BY d.rating DESC
+    LIMIT :limit
+""", nativeQuery = true)
+    List<Object[]> findTopRatedDrivers(@Param("limit") int limit);
+
+    @Query(value = """
+    SELECT role
+    FROM users
+    WHERE id = :userId
+""", nativeQuery = true)
+    String getUserRole(Long userId);
 }

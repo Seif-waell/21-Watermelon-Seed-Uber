@@ -3,6 +3,8 @@ package com.team21.uber.location.service;
 import com.team21.uber.location.dto.DeliveryRequest;
 import com.team21.uber.location.dto.DeliveryResponse;
 import com.team21.uber.location.dto.NearbyDeliveryDTO;
+import com.team21.uber.location.dto.BatchDeliveryResponse;
+import com.team21.uber.location.dto.BatchDeliveryUpdateRequest;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
 import com.team21.uber.location.model.Delivery;
@@ -11,12 +13,10 @@ import jakarta.transaction.Transactional;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.*;
 
 @Service
 public class DeliveryService {
@@ -103,6 +103,31 @@ public class DeliveryService {
         }
     }
 
+    private void applyRequest(Delivery delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata, LocalDateTime timestamp) {
+        delivery.setDriverId(driverId);
+        delivery.setLatitude(request.getLatitude());
+        delivery.setLongitude(request.getLongitude());
+        delivery.setTimestamp(timestamp);
+        if (request.getMetadata() != null) {
+            delivery.setMetadata(copyMetadata(request.getMetadata()));
+        } else if (!preserveExistingMetadata || delivery.getMetadata() == null) {
+            delivery.setMetadata(new HashMap<>());
+        }
+    }
+
+    private void validateLocationRequest(DeliveryRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Request body is required");
+        }
+
+        if (request.getLatitude() == null || request.getLongitude() == null) {
+            throw new BadRequestException("latitude and longitude are required");
+        }
+        validateCoordinates(request.getLatitude(), request.getLongitude());
+    }
+
+
+
     private void validateDriverId(Long driverId) {
         if (driverId == null || driverId <= 0) {
             throw new BadRequestException("driverId must be a positive number");
@@ -137,6 +162,37 @@ public class DeliveryService {
     private Map<String, Object> copyMetadata(Map<String, Object> metadata) {
         return metadata == null ? new HashMap<>() : new HashMap<>(metadata);
     }
+    private void validateText(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            throw new BadRequestException(fieldName + " must not be blank");
+        }
+    }
+
+    private void validateOperator(String operator) {
+        validateText(operator, "operator");
+        List<String> supportedOperators = List.of("eq", "gt", "lt");
+        if (!supportedOperators.contains(operator.toLowerCase())) {
+            throw new BadRequestException("operator must be one of eq, gt, lt");
+        }
+    }
+
+    private double parseNumeric(String value, String fieldName) {
+        try {
+            return Double.parseDouble(value);
+        } catch (NumberFormatException exception) {
+            throw new BadRequestException(fieldName + " must be numeric");
+        }
+    }
+
+    private void validateDateRange(LocalDate startDate, LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            throw new BadRequestException("startDate and endDate are required");
+        }
+
+        if (startDate.isAfter(endDate)) {
+            throw new BadRequestException("startDate must be before or equal to endDate");
+        }
+    }
 
     private double calculateDistanceKm(double sourceLatitude, double sourceLongitude, double targetLatitude, double targetLongitude) {
         double latDifference = targetLatitude - sourceLatitude;
@@ -152,6 +208,69 @@ public class DeliveryService {
         dto.setLongitude(delivery.getLongitude());
         dto.setDistanceKm(distanceKm);
         return dto;
+    }
+    @Transactional
+    public BatchDeliveryResponse createBatch(BatchDeliveryUpdateRequest request) {
+        if (request == null) {
+            throw new BadRequestException("Request body is required");
+        }
+
+        validateDriverId(request.getDriverId());
+        ensureDriverExists(request.getDriverId());
+
+        if (request.getLocations() == null || request.getLocations().isEmpty()) {
+            throw new BadRequestException("At least one location point is required");
+        }
+
+        List<DeliveryResponse> savedLocations = new ArrayList<>();
+        LocalDateTime baseTimestamp = LocalDateTime.now();
+
+        for (int index = 0; index < request.getLocations().size(); index++) {
+            DeliveryRequest update = request.getLocations().get(index);
+            validateLocationRequest(update);
+
+            Delivery delivery = new Delivery();
+            applyRequest(delivery, request.getDriverId(), update, false, baseTimestamp.plusSeconds(index));
+            savedLocations.add(DeliveryResponse.fromEntity(deliveryRepository.save(delivery)));
+        }
+
+        BatchDeliveryResponse response = new BatchDeliveryResponse();
+        response.setCount(savedLocations.size());
+        response.setLocations(savedLocations);
+        return response;
+    }
+
+    public List<DeliveryResponse> searchByMetadata(String key, String operator, String value) {
+        validateText(key, "key");
+        validateText(value, "value");
+        validateOperator(operator);
+
+        if (!"eq".equalsIgnoreCase(operator)) {
+            parseNumeric(value, "value");
+        }
+
+        return deliveryRepository.searchByMetadata(key, operator, value)
+                .stream()
+                .map(DeliveryResponse::fromEntity)
+                .toList();
+    }
+
+    public List<DeliveryResponse> getLocationHistory(LocalDate startDate, LocalDate endDate, Long driverId) {
+        validateDateRange(startDate, endDate);
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+
+        List<Delivery> locations;
+        if (driverId != null) {
+            validateDriverId(driverId);
+            ensureDriverExists(driverId);
+            locations = deliveryRepository.findByDriverIdAndTimestampBetweenOrderByTimestampAsc(driverId, start, end);
+        } else {
+            locations = deliveryRepository.findByTimestampBetweenOrderByTimestampAsc(start, end);
+        }
+
+        return locations.stream().map(DeliveryResponse::fromEntity).toList();
     }
 
     private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
