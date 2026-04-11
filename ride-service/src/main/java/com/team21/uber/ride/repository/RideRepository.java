@@ -38,20 +38,18 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
 
 
-    // S3-F2: check driver exists and get their status (cross-service native SQL)
-    @Query(value = "SELECT id, status FROM drivers WHERE id = :driverId",
-            nativeQuery = true)
-    Object[] findDriverById(@Param("driverId") Long driverId);
+ // S3-F2: get driver status (cross-service native SQL)
+@Query(value = "SELECT status FROM drivers WHERE id = :driverId", nativeQuery = true)
+String findDriverStatusById(@Param("driverId") Long driverId);
 
-    // S3-F2: update driver status (cross-service native SQL)
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId",
-            nativeQuery = true)
-    void updateDriverStatus(@Param("driverId") Long driverId,
-                            @Param("status") String status);
+// S3-F2: update driver status (cross-service native SQL)
+@Modifying
+@Transactional
+@Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId", nativeQuery = true)
+void updateDriverStatus(@Param("driverId") Long driverId,
+                        @Param("status") String status);
 
-
+  
   // ── S3-f4 ──────────────────────────────────────────
 
     @Modifying
