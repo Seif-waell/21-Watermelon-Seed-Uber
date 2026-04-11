@@ -1,5 +1,6 @@
 package com.team21.uber.driver.controller;
 
+import com.team21.uber.driver.dto.DriverExpiredDocument;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.service.DriverService;
@@ -61,6 +62,12 @@ public class DriverController {
 
     return ResponseEntity.ok(
             driverService.getDriversByVehicleType(type, status)
+    );
+}
+@GetMapping("/documents/expired")
+public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
+    return ResponseEntity.ok(
+            driverService.getDriversWithExpiredDocuments()
     );
 }
 }
