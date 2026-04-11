@@ -1,10 +1,6 @@
 package com.team21.uber.location.service;
 
-import com.team21.uber.location.dto.DeliveryRequest;
-import com.team21.uber.location.dto.DeliveryResponse;
-import com.team21.uber.location.dto.NearbyDeliveryDTO;
-import com.team21.uber.location.dto.BatchDeliveryResponse;
-import com.team21.uber.location.dto.BatchDeliveryUpdateRequest;
+import com.team21.uber.location.dto.*;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
 import com.team21.uber.location.model.Delivery;
@@ -281,5 +277,21 @@ public class DeliveryService {
             }
         }
         return latestByDriver.values().stream().filter(Objects::nonNull).toList();
+    }
+
+    @Transactional
+    public PurgeResponse purgeOldDeliveries(int olderThanDays) {
+        if (olderThanDays < 0) {
+            throw new BadRequestException("olderThanDays must be greater than or equal to 0");
+        }
+
+        LocalDateTime cutoff = LocalDateTime.now().minusDays(olderThanDays);
+        long deletedCount = deliveryRepository.countByTimestampBefore(cutoff);
+
+        if (deletedCount > 0) {
+            deliveryRepository.deleteExpiredLocations(cutoff);
+        }
+
+        return new PurgeResponse(deletedCount);
     }
 }

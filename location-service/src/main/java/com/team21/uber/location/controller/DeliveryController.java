@@ -82,4 +82,11 @@ public class DeliveryController {
                                                              @RequestParam(required = false) Long driverId) {
         return ResponseEntity.ok(deliveryService.getLocationHistory(startDate, endDate, driverId));
     }
+
+    @DeleteMapping("/purge")
+    public ResponseEntity<PurgeResponse> purgeOldDeliveries(@RequestParam int olderThanDays) {
+        return ResponseEntity.ok(deliveryService.purgeOldDeliveries(olderThanDays));
+    }
+
+
 }
