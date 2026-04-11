@@ -1,5 +1,10 @@
 package com.team21.uber.ride.repository;
 
+
+
+import com.team21.uber.ride.model.Ride;
+import com.team21.uber.ride.model.RideStatus;
+import org.springframework.data.jpa.repository.JpaRepository;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -13,9 +18,22 @@ import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 
+  
 @Repository
 public interface RideRepository extends JpaRepository<Ride, Long> {
+ // ── S3-f1 ──────────────────────────────────────────
+    List<Ride> findByRequestedAtBetweenOrderByRequestedAtDesc(
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    );
 
+    List<Ride> findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(
+            RideStatus status,
+            LocalDateTime startDate,
+            LocalDateTime endDate
+    );
+  
+  
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
 
 
