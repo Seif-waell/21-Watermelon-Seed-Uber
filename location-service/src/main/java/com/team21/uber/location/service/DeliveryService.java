@@ -294,4 +294,68 @@ public class DeliveryService {
 
         return new PurgeResponse(deletedCount);
     }
+
+    private double extractNumericMetadata(Map<String, Object> metadata, String key) { //f8
+        if (metadata == null || !metadata.containsKey(key) || metadata.get(key) == null) {
+            return 0.0;
+        }
+
+        Object value = metadata.get(key);
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+
+        if (value instanceof String text && !text.isBlank()) {
+            return parseNumeric(text, key);
+        }
+
+        return 0.0;
+    }
+
+    public DeliveryPerformanceDTO getDriverSummary(Long driverId, LocalDate startDate, LocalDate endDate) {
+        validateDriverId(driverId);
+        ensureDriverExists(driverId);
+
+        List<Delivery> deliveries;
+        if (startDate != null && endDate != null) {
+            validateDateRange(startDate, endDate);
+            deliveries = deliveryRepository.findByDriverIdAndTimestampBetweenOrderByTimestampAsc(
+                    driverId,
+                    startDate.atStartOfDay(),
+                    endDate.atTime(LocalTime.MAX)
+            );
+        } else {
+            deliveries = deliveryRepository.findByDriverIdOrderByTimestampAsc(driverId);
+        }
+
+        String driverName = deliveryRepository.findDriverName(driverId);
+        DeliveryPerformanceDTO summary = new DeliveryPerformanceDTO();
+        summary.setDriverId(driverId);
+        summary.setDriverName(driverName);
+
+        if (deliveries.isEmpty()) {
+            summary.setTotalLocationPoints(0);
+            summary.setAverageSpeed(0.0);
+            summary.setMaxSpeed(0.0);
+            summary.setFirstTimestamp(null);
+            summary.setLastTimestamp(null);
+            return summary;
+        }
+
+        double totalSpeed = 0.0;
+        double maxSpeed = 0.0;
+
+        for (Delivery delivery : deliveries) {
+            double speed = extractNumericMetadata(delivery.getMetadata(), "speed");
+            totalSpeed += speed;
+            maxSpeed = Math.max(maxSpeed, speed);
+        }
+
+        summary.setTotalLocationPoints(deliveries.size());
+        summary.setAverageSpeed(totalSpeed / deliveries.size());
+        summary.setMaxSpeed(maxSpeed);
+        summary.setFirstTimestamp(deliveries.getFirst().getTimestamp());
+        summary.setLastTimestamp(deliveries.getLast().getTimestamp());
+        return summary;
+    }
 }
