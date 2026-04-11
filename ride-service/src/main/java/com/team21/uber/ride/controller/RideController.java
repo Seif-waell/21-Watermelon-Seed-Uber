@@ -2,15 +2,13 @@ package com.team21.uber.ride.controller;
 
 
 
+import com.team21.uber.ride.dto.FareEstimateDTO;
+import com.team21.uber.ride.dto.FareEstimateRequest;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
 import org.springframework.web.bind.annotation.*;
-
 import java.time.LocalDate;
 import java.util.List;
-
-@RestController
-@RequestMapping("/api/rides")
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
