@@ -2,25 +2,33 @@ package com.team21.uber.driver.service;
 
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
 import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.DriverEarningsDTO;
+import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.Driver;
+import com.team21.uber.driver.model.DriverDocument;
+import com.team21.uber.driver.repository.DriverDocumentRepository;
 import com.team21.uber.driver.repository.DriverRepository;
 import com.team21.uber.driver.repository.RideNativeRepository;
 import jakarta.transaction.Transactional;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 public class DriverService {
 
     private final DriverRepository driverRepository;
     private final RideNativeRepository rideNativeRepository;
+    private final DriverDocumentRepository driverDocumentRepository;
 
-    public DriverService(DriverRepository driverRepository, RideNativeRepository rideNativeRepository) {
+    public DriverService(DriverRepository driverRepository, RideNativeRepository rideNativeRepository, DriverDocumentRepository driverDocumentRepository) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
+        this.driverDocumentRepository=driverDocumentRepository;
     }
 
     // Shared helper method used by multiple features
@@ -62,6 +70,26 @@ public class DriverService {
 
     // End of S2-F4
 
+    //Start of S2-F6: Top Rated Driver Report
+    public List<TopDriverDTO> getTopRatedDrivers(int limit) {
+
+        List<Object[]> results = driverRepository.findTopRatedDrivers(limit);
+
+        List<TopDriverDTO> topDrivers = new ArrayList<>();
+
+        for (Object[] row : results) {
+            Long driverId = ((Number) row[0]).longValue();
+            String name = (String) row[1];
+            Double rating = ((Number) row[2]).doubleValue();
+            Long totalRides = ((Number) row[3]).longValue();
+
+            topDrivers.add(new TopDriverDTO(driverId, name, rating, totalRides));
+        }
+
+        return topDrivers;
+    }
+    //End of S2-F6
+
 
     // Start of S2-F7: Rate a Driver After Ride
 
@@ -88,4 +116,75 @@ public class DriverService {
     }
 
     // End of S2-F7
+
+    //Start of S2-F8
+    @Transactional
+    public Driver verifyDriverDocument(Long driverId, Long documentId, Long verifiedBy) {
+
+        // 1. Find driver
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+
+        // 2. Find document
+        DriverDocument document = driverDocumentRepository.findById(documentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        // 3. Check belongs to driver
+        if (!document.getDriver().getId().equals(driverId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document does not belong to this driver");
+        }
+
+        // 4. Check expiry
+        if (document.getExpiryDate().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document is expired");
+        }
+
+        // 5. Check ADMIN (temporary)
+        String role = driverRepository.getUserRole(verifiedBy);
+
+        if(role==null){
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
+        if (!role.equals("ADMIN")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is not admin");
+        }
+
+        // 6. Update document
+        document.setVerified(true);
+
+        Map<String, Object> metadata = document.getMetadata();
+        if (metadata == null) {
+            metadata = new HashMap<>();
+        }
+
+        metadata.put("verifiedAt", LocalDateTime.now().toString());
+        metadata.put("verifiedBy", verifiedBy);
+
+        document.setMetadata(metadata);
+
+        driverDocumentRepository.save(document);
+
+        return driver;
+    }
+    //End of S2-F8
+    public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
+
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,"Driver not found"));
+
+        List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
+        Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+
+        Long totalRides = ((Number) result[0]).longValue();
+        Double totalEarnings = ((Number) result[1]).doubleValue();
+        Double averageFare = ((Number) result[2]).doubleValue();
+
+        return new DriverEarningsDTO(
+                driver.getId(),
+                driver.getName(),
+                totalRides,
+                totalEarnings,
+                averageFare
+        );
+    }
 }

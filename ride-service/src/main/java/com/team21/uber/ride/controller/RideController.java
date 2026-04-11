@@ -7,11 +7,22 @@ import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.dto.RideDetailsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
 
+import com.team21.uber.ride.service.RideService;
+import com.team21.uber.ride.dto.AddStopRequest;
+import com.team21.uber.ride.dto.FareEstimateDTO;
+import com.team21.uber.ride.dto.FareEstimateRequest;
+import com.team21.uber.ride.model.Ride;
+import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
+import java.util.List;
+import com.team21.uber.ride.dto.RideAnalyticsDTO;
+import org.springframework.http.ResponseEntity;
+
+import java.time.LocalDateTime;
+import org.springframework.http.HttpStatus;
+
+Qimport java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -30,8 +41,8 @@ public class RideController {
     public Ride updateRideStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return rideService.updateRideStatus(id, body.get("status"));
     }
-
-    // S3-F1
+  
+ // ── S3-f1 ──────────────────────────────────────────
     @GetMapping("/search")
     public List<Ride> searchRides(
             @RequestParam(required = false) String status,
@@ -77,7 +88,6 @@ public class RideController {
         LocalDateTime end = LocalDateTime.parse(endDate + "T23:59:59");
         return ResponseEntity.ok(rideService.getRideAnalytics(start, end));
     }
-
     // S3-F7
     @PutMapping("/{id}/cancel")
     public ResponseEntity<Void> cancelRide(@PathVariable Long id) {
@@ -98,6 +108,8 @@ public class RideController {
     public ResponseEntity<RideDetailsDTO> getRideDetails(@PathVariable Long rideId) {
         return ResponseEntity.ok(rideService.getRideDetails(rideId));
     }
+
+    // ── Ride CRUD ──────────────────────────────────────────
 
     // Ride CRUD
     @PostMapping

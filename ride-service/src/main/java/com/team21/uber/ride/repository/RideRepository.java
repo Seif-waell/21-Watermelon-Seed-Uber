@@ -36,7 +36,6 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
   
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
 
-
    
 
  // S3-F2: get driver status (cross-service native SQL)
@@ -99,8 +98,9 @@ void updateDriverStatus(@Param("driverId") Long driverId,
     """, nativeQuery = true)
     List<Object[]> getRideAnalytics(@Param("startDate") LocalDateTime startDate,
                                     @Param("endDate") LocalDateTime endDate);
-
-
+//S3-F7
+    @Modifying
+    @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
+    void updateDriverStatusToAvailable(@Param("driverId") Long driverId);
   
-
 }

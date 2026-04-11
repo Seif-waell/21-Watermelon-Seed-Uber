@@ -46,7 +46,6 @@ public class Driver {
     private LocalDateTime createdAt;
 
     @OneToMany(mappedBy = "driver", cascade = CascadeType.ALL)
-    @JsonIgnore
     private List<DriverDocument> driverDocuments;
 
     @PrePersist

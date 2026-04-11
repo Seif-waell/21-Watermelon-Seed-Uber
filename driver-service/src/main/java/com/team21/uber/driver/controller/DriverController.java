@@ -2,6 +2,8 @@ package com.team21.uber.driver.controller;
 
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
 import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.DriverEarningsDTO;
+import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.service.DriverService;
@@ -9,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -69,6 +73,13 @@ public class DriverController {
 
     // End of S2-F4
 
+    //Start of S2-F6
+    @GetMapping("/reports/top-rated")
+    public List<TopDriverDTO> getTopRatedDrivers(@RequestParam int limit) {
+        return driverService.getTopRatedDrivers(limit);
+    }
+    //End of S2-F6
+
 
     // Start of S2-F7: Rate a Driver After Ride
 
@@ -107,4 +118,32 @@ public class DriverController {
     }
 
     // End of S2-F7
+
+    //start of S2-F8
+    @PutMapping("/{driverId}/documents/{documentId}/verify")
+    public Driver verifyDocument(
+            @PathVariable Long driverId,
+            @PathVariable Long documentId,
+            @RequestBody Map<String, Object> body
+    ) {
+        Long verifiedBy = Long.valueOf(body.get("verifiedBy").toString());
+
+        return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
+    }
+    //end of S2-F8
+    @GetMapping("/{id}/earnings")
+    public DriverEarningsDTO getDriverEarnings(
+            @PathVariable Long id,
+            @RequestParam String startDate,
+            @RequestParam String endDate
+    ){return driverService.getDriverEarnings(
+            id,
+            LocalDate.parse(startDate).atStartOfDay(),
+            LocalDate.parse(endDate).atTime(23, 59, 59)
+    );
+
+    }
+
+
+
 }
