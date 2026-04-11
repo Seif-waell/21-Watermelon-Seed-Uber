@@ -39,6 +39,7 @@ public class RideController {
         return rideService.updateRideStatus(id, body.get("status"));
     }
 
+    
 
   
   
@@ -91,6 +92,12 @@ public class RideController {
         LocalDateTime start = LocalDateTime.parse(startDate + "T00:00:00");
         LocalDateTime end   = LocalDateTime.parse(endDate + "T23:59:59");
         return ResponseEntity.ok(rideService.getRideAnalytics(start, end));
+    }
+    // S3-F7
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<Void> cancelRide(@PathVariable Long id) {
+        rideService.cancelRide(id);
+        return ResponseEntity.ok().build();
     }
 
 

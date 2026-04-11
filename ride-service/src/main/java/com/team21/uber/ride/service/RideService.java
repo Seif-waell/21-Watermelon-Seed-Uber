@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -48,6 +50,8 @@ public class RideService {
 
         return rideRepository.save(ride);
     }
+
+    
    
   
   
@@ -211,6 +215,25 @@ public Ride assignDriver(Long rideId, Long driverId) {
         return new RideAnalyticsDTO(totalRides, completedRides, cancelledRides,
                 totalRevenue, averageFare, completionRate);
 
+    }
+  //S3-F7
+  @Transactional
+    public void cancelRide(Long id) {
+        Ride ride = rideRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+        if (ride.getStatus() != RideStatus.REQUESTED && ride.getStatus() != RideStatus.ACCEPTED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only REQUESTED or ACCEPTED rides can be cancelled");
+        }
+
+        ride.setStatus(RideStatus.CANCELLED);
+
+        if (ride.getDriverId() != null) {
+            rideRepository.updateDriverStatusToAvailable(ride.getDriverId());
+        }
+
+        rideRepository.save(ride);
     }
   
     // ── Ride CRUD ──────────────────────────────────────────
