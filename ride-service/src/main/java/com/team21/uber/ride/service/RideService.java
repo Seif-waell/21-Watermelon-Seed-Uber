@@ -1,5 +1,16 @@
 package com.team21.uber.ride.service;
 
+
+import com.team21.uber.ride.model.Ride;
+
+import com.team21.uber.ride.model.RideStatus;
+
+import com.team21.uber.ride.repository.RideRepository;
+
+
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.dto.FareEstimateDTO;
 import com.team21.uber.ride.dto.FareEstimateRequest;
@@ -24,7 +35,7 @@ public class RideService {
     public RideService(RideRepository rideRepository) {
         this.rideRepository = rideRepository;
     }
-
+  
     public Ride updateRideStatus(Long id, String status) {
         Ride ride = rideRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
@@ -37,7 +48,71 @@ public class RideService {
 
         return rideRepository.save(ride);
     }
-    // S3-F3
+   
+  
+  
+// ── S3-f1 ──────────────────────────────────────────
+    public List<Ride> searchRides(
+            String status,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(23, 59, 59);
+
+        if (status != null) {
+            RideStatus rideStatus = RideStatus.valueOf(status.toUpperCase());
+            return rideRepository
+                    .findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(
+                            rideStatus, start, end
+                    );
+        }
+        return rideRepository
+                .findByRequestedAtBetweenOrderByRequestedAtDesc(start, end);
+    }
+ 
+
+    // S3-F2
+    @Transactional
+    public Ride assignDriver(Long rideId, Long driverId) {
+        // Find ride — 404 if not found
+        Ride ride = rideRepository.findById(rideId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // Validate ride status is REQUESTED — 400 if not
+        if (ride.getStatus() != RideStatus.REQUESTED) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
+        }
+
+        // Find driver via native SQL — 404 if not found
+        Object[] driver = rideRepository.findDriverById(driverId);
+        if (driver == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND, "Driver not found");
+        }
+
+        // Validate driver is AVAILABLE — 400 if not
+        String driverStatus = driver[1].toString();
+        if (!driverStatus.equals("AVAILABLE")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
+        }
+
+        // Update ride
+        ride.setDriverId(driverId);
+        ride.setStatus(RideStatus.ACCEPTED);
+
+        // Update driver to BUSY (cross-service native SQL)
+        rideRepository.updateDriverStatus(driverId, "BUSY");
+
+        return rideRepository.save(ride);
+    }
+      
+
+   // S3-F3
     public FareEstimateDTO getFareEstimate(FareEstimateRequest request) {
         // Step a: Calculate distance
         double dLat = request.getDropoffLatitude() - request.getPickupLatitude();
@@ -71,7 +146,8 @@ public class RideService {
                 surgeMultiplier
         );
     }
-
+  
+  
 // ── S3-f4 ──────────────────────────────────────────
     @Transactional
     public Ride completeRide(Long id) {
