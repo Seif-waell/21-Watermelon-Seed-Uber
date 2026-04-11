@@ -358,4 +358,33 @@ public class DeliveryService {
         summary.setLastTimestamp(deliveries.getLast().getTimestamp());
         return summary;
     }
+
+    public List<DelayedDeliveryDTO> findDelayedDeliveries(double maxEstimatedArrival, long sinceMinutes) {
+        if (maxEstimatedArrival < 0) {
+            throw new BadRequestException("maxSpeed must be greater than or equal to 0");
+        }
+
+        if (sinceMinutes <= 0) {
+            throw new BadRequestException("sinceMinutes must be greater than 0");
+        }
+
+        LocalDateTime since = LocalDateTime.now().minusMinutes(sinceMinutes);
+        return latestLocationsByDriver(deliveryRepository.findAllByOrderByTimestampDesc())
+                .stream()
+                .filter(location -> location.getTimestamp() != null && !location.getTimestamp().isBefore(since))
+                .filter(location -> extractNumericMetadata(location.getMetadata(), "speed") <= maxEstimatedArrival)
+                .map(this::toDelayedDto)
+                .toList();
+    }
+
+    private DelayedDeliveryDTO toDelayedDto(Delivery delivery) {
+        DelayedDeliveryDTO dto = new DelayedDeliveryDTO();
+        dto.setDriverId(delivery.getDriverId());
+        dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
+        dto.setLatitude(delivery.getLatitude());
+        dto.setLongitude(delivery.getLongitude());
+        dto.setLastSpeed(extractNumericMetadata(delivery.getMetadata(), "speed"));
+        dto.setLastUpdated(delivery.getTimestamp());
+        return dto;
+    }
 }

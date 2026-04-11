@@ -95,5 +95,11 @@ public class DeliveryController {
         return ResponseEntity.ok(deliveryService.getDriverSummary(driverId, startDate, endDate));
     }
 
+    @GetMapping("/stationary") // f9
+    public ResponseEntity<List<DelayedDeliveryDTO>> getStationaryDrivers(@RequestParam double maxSpeed,
+                                                                         @RequestParam long sinceMinutes) {
+        return ResponseEntity.ok(deliveryService.findDelayedDeliveries(maxSpeed, sinceMinutes));
+    }
+
 
 }
