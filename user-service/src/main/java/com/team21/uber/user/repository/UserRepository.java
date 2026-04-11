@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.time.LocalDateTime;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
@@ -26,6 +27,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("lang") String lang,
             @Param("minRides") Integer minRides
     );
+    ); // ✅ FIX HERE
 
     @Query("""
         SELECT u FROM User u

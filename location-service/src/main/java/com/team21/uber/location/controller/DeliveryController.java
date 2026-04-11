@@ -1,9 +1,8 @@
 package com.team21.uber.location.controller;
 
-import com.team21.uber.location.dto.DeliveryRequest;
-import com.team21.uber.location.dto.DeliveryResponse;
-import com.team21.uber.location.dto.NearbyDeliveryDTO;
+import com.team21.uber.location.dto.*;
 import com.team21.uber.location.service.DeliveryService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -64,5 +64,22 @@ public class DeliveryController {
                                                                        @RequestParam double lon,
                                                                        @RequestParam double radiusKm) {
         return ResponseEntity.ok(deliveryService.findNearbyDeliveries(lat, lon, radiusKm));
+    }
+
+    @PostMapping("/batch")
+    public ResponseEntity<BatchDeliveryResponse> createBatch(@RequestBody BatchDeliveryUpdateRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(deliveryService.createBatch(request));
+    }
+    @GetMapping("/metadata/search")
+    public ResponseEntity<List<DeliveryResponse>> searchByMetadata(@RequestParam String key,
+                                                                   @RequestParam String operator,
+                                                                   @RequestParam String value) {
+        return ResponseEntity.ok(deliveryService.searchByMetadata(key, operator, value));
+    }
+    @GetMapping("/history")
+    public ResponseEntity<List<DeliveryResponse>> getHistory(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+                                                             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+                                                             @RequestParam(required = false) Long driverId) {
+        return ResponseEntity.ok(deliveryService.getLocationHistory(startDate, endDate, driverId));
     }
 }
