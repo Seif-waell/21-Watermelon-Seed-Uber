@@ -85,4 +85,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
           AND status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
         """, nativeQuery = true)
     Long countActiveRidesByUserId(@Param("userId") Long userId);
+    boolean existsByEmail(String email);
+    boolean existsByPhone(String phone);
 }
