@@ -29,15 +29,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Service
 public class UserService {
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository repo,  SavedAddressRepository savedAddressRepository) {
+    public UserService(UserRepository repo,
+                       SavedAddressRepository savedAddressRepository,
+                       PasswordEncoder passwordEncoder) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
 
@@ -93,6 +98,7 @@ public class UserService {
         if (user.getRole() == null) {
             user.setRole(Role.RIDER);
         }
+        user.setPassword(passwordEncoder.encode(user.getPassword()));
 
         return userRepository.save(user);
     }
