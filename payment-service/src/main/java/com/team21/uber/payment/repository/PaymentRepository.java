@@ -3,7 +3,6 @@ package com.team21.uber.payment.repository;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,9 +11,6 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
-    Optional<Payment> findByRideId(Long rideId);
-/// !!!!!!!!
-    boolean existsByRideIdAndStatus(Long rideId, PaymentStatus status);
     @Query("SELECT p FROM Payment p " +
             "LEFT JOIN FETCH p.paymentCoupons pc " +
             "LEFT JOIN FETCH pc.coupon c " +
@@ -54,24 +50,4 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("status") String status,
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
-
-
-    //S5-F4
-    @Query(value = "SELECT status FROM rides WHERE id = :rideId", nativeQuery = true)
-    String findRideStatusById(@Param("rideId") Long rideId);
-
-    @Query(value = "SELECT * FROM payments WHERE ride_id = :rideId LIMIT 1", nativeQuery = true)
-    Optional<Payment> findByRideIdNative(@Param("rideId") Long rideId);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-    UPDATE payments
-    SET status = 'COMPLETED',
-        method = :method,
-        transaction_details = CAST(:transactionDetails AS jsonb)
-    WHERE ride_id = :rideId AND status = 'PENDING'
-    """, nativeQuery = true)
-    int processPaymentNative(@Param("rideId") Long rideId,
-                             @Param("method") String method,
-                             @Param("transactionDetails") String transactionDetails);
 }
