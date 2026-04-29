@@ -20,11 +20,14 @@ import com.team21.uber.payment.repository.PaymentRepository;
 
 
 //import jakarta.transaction.Transactional;
+import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
@@ -373,7 +376,6 @@ public class PaymentService {
     //S5-F4
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
-
         // 1. Verify ride exists — 404 if not found
         String rideStatus = paymentRepository.findRideStatusById(rideId);
         if (rideStatus == null) {
@@ -427,8 +429,10 @@ public class PaymentService {
                     HttpStatus.INTERNAL_SERVER_ERROR, "Payment update failed");
         }
 
-        // 8. Fetch updated payment and return
-        Payment saved = paymentRepository.findByRideIdNative(rideId).get();
+// 8. Fetch fresh from DB by ID (not by rideId to avoid cache)
+        Payment saved = paymentRepository.findById(payment.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payment not found"));
 
         return new PaymentDetailsDTO(
                 saved.getId(),
@@ -444,4 +448,14 @@ public class PaymentService {
         );
     }
 
+    @RestControllerAdvice
+    public class GlobalExceptionHandler {
+
+        @ExceptionHandler(ResponseStatusException.class)
+        public ResponseEntity<Map<String, String>> handleResponseStatusException(ResponseStatusException ex) {
+            return ResponseEntity
+                    .status(ex.getStatusCode())
+                    .body(Map.of("message", ex.getReason()));
+        }
+    }
 }

@@ -63,7 +63,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query(value = "SELECT * FROM payments WHERE ride_id = :rideId LIMIT 1", nativeQuery = true)
     Optional<Payment> findByRideIdNative(@Param("rideId") Long rideId);
 
-    @Modifying
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
     UPDATE payments
     SET status = 'COMPLETED',
