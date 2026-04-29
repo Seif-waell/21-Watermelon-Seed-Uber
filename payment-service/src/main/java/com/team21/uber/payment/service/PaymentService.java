@@ -19,7 +19,8 @@ import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
 
 
-import jakarta.transaction.Transactional;
+//import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -45,12 +46,14 @@ public class PaymentService {
     private final CouponRepository couponRepository;
     private final PaymentCouponRepository paymentCouponRepository;
 
+
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
                           PaymentCouponRepository paymentCouponRepository) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
+
     }
 
     public Payment createPayment(Payment payment) {
@@ -367,81 +370,78 @@ public class PaymentService {
                 finalAmount
         );
     }
-
+    //S5-F4
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
 
-        // 1. Find payment for this ride — 404 if not found (implies ride doesn't exist or never completed)
-        Payment payment = paymentRepository.findByRideId(rideId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId));
+        // 1. Verify ride exists — 404 if not found
+        String rideStatus = paymentRepository.findRideStatusById(rideId);
+        if (rideStatus == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId);
+        }
 
+        // 2. Ride must be COMPLETED — 400 if different status
+        if (!rideStatus.equals("COMPLETED")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride is not completed. Current status: " + rideStatus);
+        }
 
-        try {
-            // 2. Payment must be PENDING — means ride completed but not yet paid
-            //    Any other status means either already paid or ride wasn't completed
-            if (payment.getStatus() == PaymentStatus.COMPLETED) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
-            }
+        // 3. Check no COMPLETED payment exists — 400 "already paid"
+        if (paymentRepository.existsByRideIdAndStatus(rideId, PaymentStatus.COMPLETED)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
+        }
 
-            if (payment.getStatus() != PaymentStatus.PENDING) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not completed. Current status: " + payment.getStatus());
-            }
+        // 4. Get the PENDING payment row created upon ride completion
+        Payment payment = paymentRepository.findByRideIdNative(rideId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payment record not found for ride: " + rideId));
 
-            // 3. Set method from request
-            payment.setMethod(PaymentMethod.valueOf(request.getMethod()));
-
-            // 4. Set status to COMPLETED
-            payment.setStatus(PaymentStatus.COMPLETED);
-
-        // 5. Populate JSONB transactionDetails
+        // 5. Build JSONB transaction details
         Map<String, Object> details = new HashMap<>();
-        details.put("gatewayResponse",payment.getStatus() );
         details.put("method", request.getMethod());
-
-        // doesnt make sense !!!!!!!!!!!!!!!
+        details.put("gatewayResponse", "APPROVED");
         details.put("receiptUrl", "https://receipt.example.com/" + payment.getId());
-
-            if (request.getCardLastFour() != null) {
+        if (request.getCardLastFour() != null) {
             details.put("cardLastFour", request.getCardLastFour());
         }
-        payment.setTransactionDetails(details);
 
-        // 6. Save and return
-        Payment saved = paymentRepository.save(payment);
+        // 6. Convert to JSON string
+        String transactionDetailsJson;
+        try {
+            transactionDetailsJson = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(details);
+        } catch (Exception e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Failed to serialize transaction details");
+        }
+
+        // 7. Execute native UPDATE
+        int updated = paymentRepository.processPaymentNative(
+                rideId,
+                request.getMethod(),
+                transactionDetailsJson
+        );
+
+        if (updated == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Payment update failed");
+        }
+
+        // 8. Fetch updated payment and return
+        Payment saved = paymentRepository.findByRideIdNative(rideId).get();
+
         return new PaymentDetailsDTO(
-                    saved.getId(),
-                    saved.getRideId(),
-                    saved.getUserId(),
-                    saved.getAmount(),
-                    saved.getMethod(),
-                    saved.getStatus(),
-                    saved.getTransactionDetails(),
-                    new ArrayList<>(), // appliedCoupons (empty for now)
-                    0.0,               // totalDiscount
-                    saved.getAmount()  // finalAmount
-            );
-        }
-
-        catch (RuntimeException ex) {
-
-            Map<String, Object> details = payment.getTransactionDetails();
-            if (details == null) details = new HashMap<>();
-
-            details.put("gatewayResponse", "FAILED");
-            details.put("failureReason", ex.getMessage());
-            if (request.getCardLastFour() != null) {
-                details.put("cardLastFour", request.getCardLastFour());
-            }
-
-            payment.setTransactionDetails(details);
-            payment.setStatus(PaymentStatus.FAILED);
-
-            paymentRepository.save(payment);
-
-            throw ex;
-        }
-
+                saved.getId(),
+                saved.getRideId(),
+                saved.getUserId(),
+                saved.getAmount(),
+                saved.getMethod(),
+                saved.getStatus(),
+                saved.getTransactionDetails(),
+                new ArrayList<>(),
+                0.0,
+                saved.getAmount()
+        );
     }
-
 
 }

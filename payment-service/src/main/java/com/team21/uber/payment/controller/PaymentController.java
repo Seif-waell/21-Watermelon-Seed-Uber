@@ -106,4 +106,14 @@ public class PaymentController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime endDate){
         return ResponseEntity.ok(paymentService.searchPayments(status, startDate, endDate));
     }
+
+    //F4
+    @PostMapping("/ride/{rideId}")
+    public ResponseEntity<PaymentDetailsDTO> processPaymentForRide(
+            @PathVariable Long rideId,
+            @RequestBody PaymentRequestDTO request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(paymentService.processPaymentForRide(rideId, request));
+    }
+
 }
