@@ -13,9 +13,11 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 
@@ -72,11 +74,11 @@ public class PaymentController {
     // GET /api/payments/reports/revenue?startDate=...&endDate=...
     @GetMapping("/reports/revenue")
     public ResponseEntity<RevenueReportDTO> getRevenueReport(
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
-
-        RevenueReportDTO report = paymentService.getRevenueReport(startDate, endDate);
-        return ResponseEntity.ok(report);
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        LocalDateTime start = parseDateTime(startDate, LocalTime.MIN);
+        LocalDateTime end = parseDateTime(endDate, LocalTime.MAX);
+        return ResponseEntity.ok(paymentService.getRevenueReport(start, end));
     }
 
     @PostMapping("/{paymentId}/coupons/{couponId}")
@@ -99,13 +101,29 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.processRefund(id, body.get("reason")));
     }
 
-    @GetMapping("/search")
-    public ResponseEntity<List<Payment>> search (
-            @RequestParam(required = false) String status,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime startDate,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)LocalDateTime endDate){
-        return ResponseEntity.ok(paymentService.searchPayments(status, startDate, endDate));
+    private LocalDateTime parseDateTime(String date, LocalTime defaultTime) {
+        try {
+            return LocalDateTime.parse(date);
+        } catch (Exception e) {
+            try {
+                return LocalDate.parse(date).atTime(defaultTime);
+            } catch (Exception e2) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Invalid date format: " + date);
+            }
+        }
     }
+
+    @GetMapping("/search")
+    public ResponseEntity<List<Payment>> search(
+            @RequestParam(required = false) String status,
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        LocalDateTime start = parseDateTime(startDate, LocalTime.MIN);
+        LocalDateTime end = parseDateTime(endDate, LocalTime.MAX);
+        return ResponseEntity.ok(paymentService.searchPayments(status, start, end));
+    }
+
 
     //F4
     @PostMapping("/ride/{rideId}")
@@ -114,6 +132,13 @@ public class PaymentController {
             @RequestBody PaymentRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(paymentService.processPaymentForRide(rideId, request));
+    }
+
+    @GetMapping("/coupons/top-used")
+    public ResponseEntity<List<CouponUsageDTO>> getTopUsedCoupons(
+            @RequestParam(defaultValue = "10") int limit) {
+        List<CouponUsageDTO> topCoupons = couponService.getTopUsedCoupons(limit);
+        return ResponseEntity.ok(topCoupons);
     }
 
 }

@@ -108,7 +108,7 @@ public class PaymentService {
         paymentRepository.deleteById(id);
     }
   
-    public RevenueReportDTO getRevenueReport(LocalDate startDate, LocalDate endDate) {
+    public RevenueReportDTO getRevenueReport(LocalDateTime startDate, LocalDateTime endDate) {
 
         // 1. Validate date range
         if (startDate.isAfter(endDate)) {
@@ -119,22 +119,22 @@ public class PaymentService {
         }
 
         // 2. Convert LocalDate → LocalDateTime (full-day range)
-        LocalDateTime start = startDate.atStartOfDay();
-        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+//        LocalDateTime start = startDate.atStartOfDay();
+//        LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
         // 3. Completed payments
         Double totalRevenue = paymentRepository.sumAmountByStatusAndDateRange(
-                PaymentStatus.COMPLETED, start, end);
+                PaymentStatus.COMPLETED, startDate, endDate);
 
         Long totalTransactions = paymentRepository.countByStatusAndDateRange(
-                PaymentStatus.COMPLETED, start, end);
+                PaymentStatus.COMPLETED, startDate, endDate);
 
         // 4. Refunded payments
         Double refundedAmount = paymentRepository.sumAmountByStatusAndDateRange(
-                PaymentStatus.REFUNDED, start, end);
+                PaymentStatus.REFUNDED, startDate, endDate);
 
         Long refundCount = paymentRepository.countByStatusAndDateRange(
-                PaymentStatus.REFUNDED, start, end);
+                PaymentStatus.REFUNDED, startDate, endDate);
 
         // 5. Null safety (important because SUM can return null)
         totalRevenue = (totalRevenue == null) ? 0.0 : totalRevenue;
