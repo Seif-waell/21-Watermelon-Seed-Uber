@@ -90,6 +90,9 @@ public class UserService {
                     "Phone already exists"
             );
         }
+        if (user.getRole() == null) {
+            user.setRole(Role.RIDER);
+        }
 
         return userRepository.save(user);
     }
@@ -274,5 +277,15 @@ public class UserService {
         user.setPreferences(preference);
         userRepository.save(user);
         return user;
+    }
+    @Transactional
+    public User changeUserRole(Long id, Role newRole) {
+        if (newRole == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role value");
+        }
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+        user.setRole(newRole);
+        return userRepository.save(user);
     }
 }

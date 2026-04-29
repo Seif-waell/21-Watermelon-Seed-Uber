@@ -3,6 +3,7 @@ package com.team21.uber.user.controller;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -156,6 +157,17 @@ public class UserController {
             @RequestBody Map<String, Object> newPrefs){
 
         return userService.updateUserPrefs(id, newPrefs);
+    }
+    @PutMapping("/{id}/role")
+    public ResponseEntity<User> changeUserRole(
+            @PathVariable Long id,
+            @RequestBody Map<String, String> body) {
+        try {
+            Role newRole = Role.valueOf(body.get("role"));
+            return ResponseEntity.ok(userService.changeUserRole(id, newRole));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid role value");
+        }
     }
 }
 
