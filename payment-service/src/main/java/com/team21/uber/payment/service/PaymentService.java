@@ -14,9 +14,17 @@ import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+
+
+//import jakarta.transaction.Transactional;
+import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
@@ -359,4 +367,89 @@ public class PaymentService {
         );
     }
 
+    //S5-F4
+    @Transactional
+    public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
+        // 1. Verify ride exists — 404 if not found
+        String rideStatus = paymentRepository.findRideStatusById(rideId);
+        if (rideStatus == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId);
+        }
+
+        // 2. Ride must be COMPLETED — 400 if different status
+        if (!rideStatus.equals("COMPLETED")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride is not completed. Current status: " + rideStatus);
+        }
+
+        // 3. Check no COMPLETED payment exists — 400 "already paid"
+        if (paymentRepository.existsByRideIdAndStatus(rideId, PaymentStatus.COMPLETED)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
+        }
+
+        // 4. Get the PENDING payment row created upon ride completion
+        Payment payment = paymentRepository.findByRideIdNative(rideId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payment record not found for ride: " + rideId));
+
+        // 5. Build JSONB transaction details
+        Map<String, Object> details = new HashMap<>();
+        details.put("method", request.getMethod());
+        details.put("gatewayResponse", "APPROVED");
+        details.put("receiptUrl", "https://receipt.example.com/" + payment.getId());
+        if (request.getCardLastFour() != null) {
+            details.put("cardLastFour", request.getCardLastFour());
+        }
+
+        // 6. Convert to JSON string
+        String transactionDetailsJson;
+        try {
+            transactionDetailsJson = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writeValueAsString(details);
+        } catch (Exception e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Failed to serialize transaction details");
+        }
+
+        // 7. Execute native UPDATE
+        int updated = paymentRepository.processPaymentNative(
+                rideId,
+                request.getMethod(),
+                transactionDetailsJson
+        );
+
+        if (updated == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Payment update failed");
+        }
+
+// 8. Fetch fresh from DB by ID (not by rideId to avoid cache)
+        Payment saved = paymentRepository.findById(payment.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Payment not found"));
+
+        return new PaymentDetailsDTO(
+                saved.getId(),
+                saved.getRideId(),
+                saved.getUserId(),
+                saved.getAmount(),
+                saved.getMethod(),
+                saved.getStatus(),
+                saved.getTransactionDetails(),
+                new ArrayList<>(),
+                0.0,
+                saved.getAmount()
+        );
+    }
+
+    @RestControllerAdvice
+    public class GlobalExceptionHandler {
+
+        @ExceptionHandler(ResponseStatusException.class)
+        public ResponseEntity<Map<String, String>> handleResponseStatusException(ResponseStatusException ex) {
+            return ResponseEntity
+                    .status(ex.getStatusCode())
+                    .body(Map.of("message", ex.getReason()));
+        }
+    }
 }

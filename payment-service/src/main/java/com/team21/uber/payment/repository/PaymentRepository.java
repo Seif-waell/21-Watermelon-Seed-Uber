@@ -8,6 +8,12 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
@@ -50,4 +56,24 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("status") String status,
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
+
+
+    //S5-F4
+    @Query(value = "SELECT status FROM rides WHERE id = :rideId", nativeQuery = true)
+    String findRideStatusById(@Param("rideId") Long rideId);
+
+    @Query(value = "SELECT * FROM payments WHERE ride_id = :rideId LIMIT 1", nativeQuery = true)
+    Optional<Payment> findByRideIdNative(@Param("rideId") Long rideId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+    UPDATE payments
+    SET status = 'COMPLETED',
+        method = :method,
+        transaction_details = CAST(:transactionDetails AS jsonb)
+    WHERE ride_id = :rideId AND status = 'PENDING'
+    """, nativeQuery = true)
+    int processPaymentNative(@Param("rideId") Long rideId,
+                             @Param("method") String method,
+                             @Param("transactionDetails") String transactionDetails);
 }
