@@ -1,17 +1,11 @@
 package com.team21.uber.payment.service;
 
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
-import com.team21.uber.payment.dto.PaymentRequestDTO;
-import com.team21.uber.payment.model.*;
-import com.team21.uber.payment.dto.AppliedCouponDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentCoupon;
-import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.model.*;
-import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
@@ -30,8 +24,6 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -49,14 +41,12 @@ public class PaymentService {
     private final CouponRepository couponRepository;
     private final PaymentCouponRepository paymentCouponRepository;
 
-
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
                           PaymentCouponRepository paymentCouponRepository) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
-
     }
 
     public Payment createPayment(Payment payment) {
@@ -373,6 +363,7 @@ public class PaymentService {
                 finalAmount
         );
     }
+
     //S5-F4
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {

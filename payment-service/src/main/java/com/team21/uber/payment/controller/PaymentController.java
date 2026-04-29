@@ -59,6 +59,7 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
+
     @GetMapping("/{paymentId}/details")
     public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {
         PaymentDetailsDTO details = paymentService.getPaymentDetails(paymentId);
