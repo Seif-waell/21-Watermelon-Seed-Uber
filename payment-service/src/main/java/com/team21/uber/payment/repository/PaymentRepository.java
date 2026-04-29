@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
+    boolean existsByRideIdAndStatus(Long rideId, PaymentStatus status);
     @Query("SELECT p FROM Payment p " +
             "LEFT JOIN FETCH p.paymentCoupons pc " +
             "LEFT JOIN FETCH pc.coupon c " +
@@ -76,4 +77,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     int processPaymentNative(@Param("rideId") Long rideId,
                              @Param("method") String method,
                              @Param("transactionDetails") String transactionDetails);
+
+
 }

@@ -57,12 +57,7 @@ public class PaymentController {
         return ResponseEntity.noContent().build();
     }
 
-    @PostMapping("/ride/{rideId}")
-    public ResponseEntity<PaymentDetailsDTO> processPayment(
-            @PathVariable Long rideId,
-            @RequestBody PaymentRequestDTO request) {
-        PaymentDetailsDTO response = paymentService.processPaymentForRide(rideId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+
     @GetMapping("/{paymentId}/details")
     public ResponseEntity<PaymentDetailsDTO> getPaymentDetails(@PathVariable Long paymentId) {
         PaymentDetailsDTO details = paymentService.getPaymentDetails(paymentId);
