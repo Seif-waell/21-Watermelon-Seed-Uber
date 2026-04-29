@@ -44,10 +44,10 @@ public class CouponController {
         return ResponseEntity.noContent().build();
     }
 
-    @GetMapping("/top-used")
-    public ResponseEntity<List<CouponUsageDTO>> getTopUsedCoupons(
-            @RequestParam(defaultValue = "10") int limit) {
-        List<CouponUsageDTO> topCoupons = couponService.getTopUsedCoupons(limit);
-        return ResponseEntity.ok(topCoupons);
-    }
+//    @GetMapping("/top-used")
+//    public ResponseEntity<List<CouponUsageDTO>> getTopUsedCoupons(
+//            @RequestParam(defaultValue = "10") int limit) {
+//        List<CouponUsageDTO> topCoupons = couponService.getTopUsedCoupons(limit);
+//        return ResponseEntity.ok(topCoupons);
+//    }
 }
