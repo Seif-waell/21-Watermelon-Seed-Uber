@@ -3,14 +3,14 @@ package com.team21.uber.user.auth.dto;
 import com.team21.uber.user.model.User;
 
 public class AuthResponse {
-    private User user;
     private String token;
+    private long expiresIn;
 
-    public AuthResponse(User user, String token) {
-        this.user = user;
+    public AuthResponse(String token, long expiresIn) {
         this.token = token;
+        this.expiresIn = expiresIn;
     }
 
-    public User getUser() { return user; }
     public String getToken() { return token; }
+    public long getExpiresIn() { return expiresIn; }
 }
