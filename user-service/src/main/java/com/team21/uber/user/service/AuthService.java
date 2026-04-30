@@ -2,6 +2,7 @@ package com.team21.uber.user.service;
 
 import com.team21.uber.user.auth.JwtService;
 import com.team21.uber.user.auth.dto.AuthResponse;
+import com.team21.uber.user.auth.dto.LoginRequest;
 import com.team21.uber.user.auth.dto.RegisterRequest;
 import com.team21.uber.user.model.AuthEvent;
 import com.team21.uber.user.model.Role;
@@ -78,6 +79,29 @@ public class AuthService {
         String token = jwtService.issueToken(user.getId(), user.getEmail(), user.getRole().name());
 
         // g) Return token and expiration
+        return new AuthResponse(token, jwtService.getExpirationMs());
+    }
+
+    public AuthResponse login(LoginRequest request){
+        User user= userRepository.findByEmail(request.email())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Wrong email or password"));
+        if(!passwordEncoder.matches(request.password(),
+                user.getPassword()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong email or password");
+
+        try {
+            AuthEvent event = new AuthEvent(
+                    user.getId(),
+                    "LOGGED_IN",
+                    LocalDateTime.now(),
+                    Map.of("email", user.getEmail())
+            );
+            authEventRepository.save(event);
+        } catch (Exception e) {
+            // soft dependency — do not fail if MongoDB is down
+        }
+
+        String token = jwtService.issueToken(user.getId(),user.getEmail(), user.getRole().name());
         return new AuthResponse(token, jwtService.getExpirationMs());
     }
 
