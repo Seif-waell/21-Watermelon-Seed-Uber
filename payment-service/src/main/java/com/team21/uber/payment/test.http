@@ -151,3 +151,184 @@ GET http://localhost:8080/api/payments/search?status=COMPLETED&startDate=2026-03
 
 ### Test (c): All payments in March - expect 3 results (2 COMPLETED + 1 REFUNDED)
 GET http://localhost:8080/api/payments/search?startDate=2026-03-01T00:00:00&endDate=2026-03-31T23:59:59
+
+
+###M2
+###############################################
+# STEP 1: Get tokens from user service
+###############################################
+
+### Login as ADMIN - save the token from response
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "adminpass"
+}
+
+###eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NjY2OTA5LCJleHAiOjE3Nzc3NTMzMDl9.Gyn8DE07gobqGk2NVODjDeUkMVp-56zbHFaLFgRn9-w
+
+###
+
+### Login as RIDER - save the token from response
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "rider@example.com",
+  "password": "riderpass"
+}
+
+### eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+###############################################
+# STEP 2: Payment service - NO token tests
+# All should return 401
+###############################################
+
+### No token - GET all payments - expect 401
+GET http://localhost:8080/api/payments
+
+###
+
+### No token - GET payment by ID - expect 401
+GET http://localhost:8080/api/payments/1
+
+###
+
+### No token - POST create payment - expect 401
+POST http://localhost:8080/api/payments
+Content-Type: application/json
+
+{
+  "rideId": 1,
+  "userId": 1,
+  "amount": 100.0,
+  "method": "CREDIT_CARD",
+  "status": "COMPLETED"
+}
+
+###
+
+### No token - GET search - expect 401
+GET http://localhost:8080/api/payments/search?startDate=2026-01-01&endDate=2026-12-31
+
+###
+
+### No token - GET user summary - expect 401
+GET http://localhost:8080/api/payments/user/1/summary
+
+###
+
+### No token - GET revenue report - expect 401
+GET http://localhost:8080/api/payments/reports/revenue?startDate=2026-01-01&endDate=2026-12-31
+
+###
+
+### No token - GET payment details - expect 401
+GET http://localhost:8080/api/payments/1/details
+
+###
+
+### No token - GET top used coupons - expect 401
+GET http://localhost:8080/api/payments/coupons/top-used?limit=5
+
+###
+
+### No token - PUT refund - expect 401
+PUT http://localhost:8080/api/payments/1/refund
+Content-Type: application/json
+
+{
+  "reason": "test"
+}
+
+###
+
+### No token - PUT retry - expect 401
+PUT http://localhost:8080/api/payments/1/retry
+
+###############################################
+# STEP 3: Payment service - INVALID token tests
+# All should return 401
+###############################################
+
+### Invalid token - expect 401
+GET http://localhost:8080/api/payments
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY0MzUyLCJleHAiOjE3Nzc3NTA3NTJ9.UzhlCWdj4WnqTb-6hI1_qTJo2ddQIUdtMnGe4BbvbU3
+
+###
+
+### Malformed token - expect 401
+GET http://localhost:8080/api/payments
+Authorization: Bearer abc
+
+###
+
+### Wrong format (no Bearer prefix) - expect 401
+GET http://localhost:8080/api/payments
+Authorization: invalid.token.here
+
+###############################################
+# STEP 4: Health check - no token needed
+# Should return 200 without any token
+###############################################
+
+### Health check - expect 200 (public endpoint)
+GET http://localhost:8080/api/payments/health
+
+###############################################
+# STEP 5: Valid token tests
+# Replace TOKEN_HERE with actual token from Step 1
+# All should return 200 or appropriate success code
+###############################################
+
+### Valid RIDER token - GET all payments - expect 200
+GET http://localhost:8080/api/payments
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+###
+
+### Valid RIDER token - GET payment by ID - expect 200 or 404
+GET http://localhost:8085/api/payments/1
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+###
+
+### Valid RIDER token - POST create payment - expect 201
+POST http://localhost:8085/api/payments
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+{
+  "rideId": 1,
+  "userId": 1,
+  "amount": 100.0,
+  "method": "CREDIT_CARD",
+  "status": "COMPLETED",
+  "createdAt": "2026-03-10T09:00:00"
+}
+
+###
+
+### Valid RIDER token - GET search - expect 200
+GET http://localhost:8085/api/payments/search?startDate=2026-01-01T00:00:00&endDate=2026-12-31T23:59:59
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+###
+
+### Valid RIDER token - GET user summary - expect 200
+GET http://localhost:8085/api/payments/user/1/summary
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+###
+
+### Valid RIDER token - GET revenue report - expect 200
+GET http://localhost:8085/api/payments/reports/revenue?startDate=2026-01-01&endDate=2026-12-31
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+
+###
+
+### Valid ADMIN token - GET top used coupons - expect 200
+GET http://localhost:8085/api/payments/coupons/top-used?limit=5
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NjY2OTA5LCJleHAiOjE3Nzc3NTMzMDl9.Gyn8DE07gobqGk2NVODjDeUkMVp-56zbHFaLFgRn9-w
