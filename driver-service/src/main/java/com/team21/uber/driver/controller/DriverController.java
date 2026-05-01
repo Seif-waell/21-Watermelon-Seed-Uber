@@ -1,16 +1,10 @@
 package com.team21.uber.driver.controller;
 
-import com.team21.uber.driver.dto.DriverExpiredDocument;
-import com.team21.uber.driver.model.Driver;
-import com.team21.uber.driver.model.DriverStatus;
-import com.team21.uber.driver.service.DriverService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
-import com.team21.uber.driver.dto.DriverRatingRequest;
 import com.team21.uber.driver.dto.DriverEarningsDTO;
+import com.team21.uber.driver.dto.DriverExpiredDocument;
+import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.DriverSearchResultDTO;
 import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
@@ -34,177 +28,174 @@ public class DriverController {
         this.driverService = driverService;
     }
 
-    // CREATE DRIVER
+    // ── CRUD ─────────────────────────────────────────────────────
+
     @PostMapping
     public ResponseEntity<Driver> createDriver(@RequestBody Driver driver) {
         return ResponseEntity.ok(driverService.createDriver(driver));
     }
 
-    // SEARCH DRIVERS (S2-F1)
+    @GetMapping
+    public ResponseEntity<List<Driver>> getAllDrivers() {
+        return ResponseEntity.ok(driverService.getAllDrivers());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Driver> getDriverById(@PathVariable Long id) {
+        return ResponseEntity.ok(driverService.getDriverByIdOrThrow(id));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<Driver> updateDriver(@PathVariable Long id, @RequestBody Driver driver) {
+        return ResponseEntity.ok(driverService.updateDriver(id, driver));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteDriver(@PathVariable Long id) {
+        driverService.deleteDriver(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ── S2-F1: Search Drivers (PostgreSQL) ───────────────────────
+
     @GetMapping("/search")
     public ResponseEntity<List<Driver>> searchDrivers(
             @RequestParam(required = false) DriverStatus status,
             @RequestParam(required = false) Double minRating,
             @RequestParam(required = false) Double maxRating) {
-
-        return ResponseEntity.ok(
-                driverService.searchDrivers(status, minRating, maxRating)
-        );
+        return ResponseEntity.ok(driverService.searchDrivers(status, minRating, maxRating));
     }
 
-    // GET DRIVER RATING
-    @GetMapping("/{driverId}/rating")
-    public ResponseEntity<Double> getDriverRating(@PathVariable Long driverId) {
-        return ResponseEntity.ok(
-                driverService.getDriverRating(driverId)
-        );
-    }
+    // ── S2-F10: Full-Text Driver Search (Elasticsearch) ──────────
 
-    // UPDATE DRIVER STATUS
-    @PatchMapping("/{driverId}/status")
-    public ResponseEntity<Driver> updateDriverStatus(
-            @PathVariable Long driverId,
-            @RequestParam DriverStatus status) {
+    @GetMapping("/search/full-text")
+    public ResponseEntity<List<DriverSearchResultDTO>> fullTextSearch(
+            @RequestParam String query,
+            @RequestParam(required = false) String vehicleType,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Double minRating,
+            @RequestParam(required = false) Double maxRating) {
 
         return ResponseEntity.ok(
-                driverService.updateDriverStatus(driverId, status)
-        );
+                driverService.fullTextSearch(query, vehicleType, status, minRating, maxRating));
     }
-    @GetMapping("/vehicle-type")
-    public ResponseEntity<List<Driver>> getDriversByVehicleType(
-        @RequestParam String type,
-        @RequestParam(required = false) DriverStatus status) {
 
-    return ResponseEntity.ok(
-            driverService.getDriversByVehicleType(type, status)
-    );
-}
-@GetMapping("/documents/expired")
-public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
-    return ResponseEntity.ok(
-            driverService.getDriversWithExpiredDocuments()
-    );
-}
-    // Start of S2-F2: Update Vehicle Details
+    // ── S2-F2: Update Vehicle Details ────────────────────────────
 
     @PutMapping("/{id}/vehicle")
     public ResponseEntity<?> updateVehicleDetails(@PathVariable Long id,
                                                   @RequestBody Map<String, Object> vehicleDetails) {
         Optional<Driver> optionalDriver = driverService.getDriverById(id);
-
         if (optionalDriver.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Driver not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Driver not found");
         }
-
-        Driver updatedDriver = driverService.updateVehicleDetails(optionalDriver.get(), vehicleDetails);
-        return ResponseEntity.ok(updatedDriver);
+        return ResponseEntity.ok(driverService.updateVehicleDetails(optionalDriver.get(), vehicleDetails));
     }
 
-    // End of S2-F2
+    // ── S2-F3: Driver Earnings ───────────────────────────────────
 
-    // Start of S2-F4: Update Driver Availability
+    @GetMapping("/{id}/earnings")
+    public DriverEarningsDTO getDriverEarnings(
+            @PathVariable Long id,
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        return driverService.getDriverEarnings(
+                id,
+                LocalDate.parse(startDate).atStartOfDay(),
+                LocalDate.parse(endDate).atTime(23, 59, 59));
+    }
+
+    // ── S2-F4: Update Driver Availability ───────────────────────
 
     @PutMapping("/{id}/availability")
     public ResponseEntity<?> updateAvailability(@PathVariable Long id,
                                                 @RequestBody AvailabilityUpdateRequest request) {
         Optional<Driver> optionalDriver = driverService.getDriverById(id);
-
         if (optionalDriver.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Driver not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Driver not found");
         }
-
         if (request == null || request.getStatus() == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("Status is required");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Status is required");
         }
-
         if (request.getStatus() == DriverStatus.OFFLINE && driverService.hasActiveRides(id)) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Driver cannot go OFFLINE while having active rides");
         }
-
         driverService.updateAvailability(optionalDriver.get(), request);
         return ResponseEntity.ok().build();
     }
 
-    // End of S2-F4
+    // ── S2-F5: Filter by Vehicle Type ────────────────────────────
 
-    //Start of S2-F6 Top Rated Drivers
+    @GetMapping("/vehicle-type")
+    public ResponseEntity<List<Driver>> getDriversByVehicleType(
+            @RequestParam String type,
+            @RequestParam(required = false) DriverStatus status) {
+        return ResponseEntity.ok(driverService.getDriversByVehicleType(type, status));
+    }
+
+    // ── S2-F6: Top Rated Drivers ─────────────────────────────────
+
     @GetMapping("/reports/top-rated")
     public List<TopDriverDTO> getTopRatedDrivers(@RequestParam int limit) {
         return driverService.getTopRatedDrivers(limit);
     }
-    //End of S2-F6
 
-    
-    // Start of S2-F7: Rate a Driver After Ride
+    // ── S2-F7: Rate a Driver ─────────────────────────────────────
 
     @PostMapping("/{id}/rate")
     public ResponseEntity<?> rateDriver(@PathVariable Long id,
                                         @RequestBody DriverRatingRequest request) {
         Optional<Driver> optionalDriver = driverService.getDriverById(id);
-
         if (optionalDriver.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Driver not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Driver not found");
         }
-
         if (request == null || request.getRideId() == null || request.getRating() == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("rideId and rating are required");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("rideId and rating are required");
         }
-
         if (request.getRating() < 1 || request.getRating() > 5) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("Rating must be between 1 and 5");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Rating must be between 1 and 5");
         }
-
         if (!driverService.rideExists(request.getRideId())) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                    .body("Ride not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Ride not found");
         }
-
         if (!driverService.isCompletedRideForDriver(request.getRideId(), id)) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Ride must belong to this driver and be COMPLETED");
         }
-
         driverService.rateDriver(optionalDriver.get(), request);
         return ResponseEntity.ok().build();
     }
 
-    // End of S2-F7
+    // ── S2-F8: Verify Driver Document ────────────────────────────
 
-    //start of S2-F8 Verify driver document
     @PutMapping("/{driverId}/documents/{documentId}/verify")
     public Driver verifyDocument(
             @PathVariable Long driverId,
             @PathVariable Long documentId,
-            @RequestBody Map<String, Object> body
-    ) {
+            @RequestBody Map<String, Object> body) {
         Long verifiedBy = Long.valueOf(body.get("verifiedBy").toString());
-
         return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
     }
-    //end of S2-F8
-  
-  //S2-F3 START
-    @GetMapping("/{id}/earnings")
-    public DriverEarningsDTO getDriverEarnings(
-            @PathVariable Long id,
-            @RequestParam String startDate,
-            @RequestParam String endDate
-    ){return driverService.getDriverEarnings(
-            id,
-            LocalDate.parse(startDate).atStartOfDay(),
-            LocalDate.parse(endDate).atTime(23, 59, 59)
-    );
 
+    // ── S2-F9: Drivers with Expired Documents ────────────────────
+
+    @GetMapping("/documents/expired")
+    public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
+        return ResponseEntity.ok(driverService.getDriversWithExpiredDocuments());
     }
-    //S2-F3 FINISH
 
+    // ── Misc ──────────────────────────────────────────────────────
 
+    @GetMapping("/{driverId}/rating")
+    public ResponseEntity<Double> getDriverRating(@PathVariable Long driverId) {
+        return ResponseEntity.ok(driverService.getDriverRating(driverId));
+    }
 
+    @PatchMapping("/{driverId}/status")
+    public ResponseEntity<Driver> updateDriverStatus(
+            @PathVariable Long driverId,
+            @RequestParam DriverStatus status) {
+        return ResponseEntity.ok(driverService.updateDriverStatus(driverId, status));
+    }
 }

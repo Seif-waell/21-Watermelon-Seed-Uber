@@ -1,4 +1,4 @@
-package com.team21.uber.user.auth;
+package com.team21.uber.location.auth;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

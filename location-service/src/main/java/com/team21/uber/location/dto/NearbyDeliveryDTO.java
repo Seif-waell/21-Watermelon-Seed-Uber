@@ -47,4 +47,30 @@ public class NearbyDeliveryDTO {
     public void setDistanceKm(Double distanceKm) {
         this.distanceKm = distanceKm;
     }
+
+    public static Builder builder() { return new Builder(); }
+
+    public static final class Builder {
+        private Long driverId;
+        private String driverName;
+        private Double latitude;
+        private Double longitude;
+        private Double distanceKm;
+
+        public Builder driverId(Long v) { this.driverId = v; return this; }
+        public Builder driverName(String v) { this.driverName = v; return this; }
+        public Builder latitude(Double v) { this.latitude = v; return this; }
+        public Builder longitude(Double v) { this.longitude = v; return this; }
+        public Builder distanceKm(Double v) { this.distanceKm = v; return this; }
+
+        public NearbyDeliveryDTO build() {
+            NearbyDeliveryDTO dto = new NearbyDeliveryDTO();
+            dto.setDriverId(driverId);
+            dto.setDriverName(driverName);
+            dto.setLatitude(latitude);
+            dto.setLongitude(longitude);
+            dto.setDistanceKm(distanceKm);
+            return dto;
+        }
+    }
 }
