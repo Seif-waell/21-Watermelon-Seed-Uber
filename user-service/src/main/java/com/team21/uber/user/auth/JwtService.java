@@ -60,4 +60,7 @@ public class JwtService {
             return false;
         }
     }
+    public long getExpirationMs() {
+        return JwtConfigurationManager.getInstance().getExpirationMs();
+    }
 }
