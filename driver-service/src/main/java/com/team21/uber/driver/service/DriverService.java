@@ -371,13 +371,21 @@ public class DriverService {
         List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
         Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
 
-        return new DriverEarningsDTO(
-                driver.getId(),
-                driver.getName(),
-                ((Number) result[0]).longValue(),
-                ((Number) result[1]).doubleValue(),
-                ((Number) result[2]).doubleValue()
-        );
+        // return new DriverEarningsDTO(
+        //         driver.getId(),
+        //         driver.getName(),
+        //         ((Number) result[0]).longValue(),
+        //         ((Number) result[1]).doubleValue(),
+        //         ((Number) result[2]).doubleValue()
+        // );
+        
+         return DriverEarningsDTO.builder()
+        .driverId(driver.getId())
+        .driverName(driver.getName())
+        .totalRides(((Number) result[0]).longValue())
+        .totalEarnings(((Number) result[1]).doubleValue())
+        .averageEarningsPerRide(((Number) result[2]).doubleValue())
+        .build();
     }
 
     // ── S2-F4: Update Driver Availability ───────────────────────
@@ -411,13 +419,18 @@ public class DriverService {
         List<Object[]> results = driverRepository.findTopRatedDrivers(limit);
         List<TopDriverDTO> topDrivers = new ArrayList<>();
         for (Object[] row : results) {
-            topDrivers.add(new TopDriverDTO(
-                    ((Number) row[0]).longValue(),
-                    (String) row[1],
-                    ((Number) row[2]).doubleValue(),
-                    ((Number) row[3]).longValue()
-            ));
+            topDrivers.add(TopDriverDTO.builder()
+        // .driverId(((Number) row[0]).longValue())
+        // .name((String) row[1])
+        // .rating(((Number) row[2]).doubleValue())
+        // .totalRides(((Number) row[3]).longValue())
+                .driverId(((Number) row[0]).longValue())
+                .name((String) row[1])
+                .rating(((Number) row[2]).doubleValue())
+                .totalRides(((Number) row[3]).longValue())
+                .build());
         }
+        
         return topDrivers;
     }
 
@@ -492,8 +505,14 @@ public class DriverService {
                             .filter(doc -> doc.getExpiryDate().isBefore(LocalDate.now()))
                             .map(DriverDocument::getType)
                             .collect(Collectors.toList());
-                    return new DriverExpiredDocument(
-                            driver.getId(), driver.getName(), driver.getStatus(), expired);
+                    // return new DriverExpiredDocument(
+                    //         driver.getId(), driver.getName(), driver.getStatus(), expired);
+                    return DriverExpiredDocument.builder()
+                        .driverId(driver.getId())
+                        .name(driver.getName())
+                        .status(driver.getStatus())
+                        .expiredDocumentTypes(expired)
+                        .build();
                 })
                 .collect(Collectors.toList());
     }

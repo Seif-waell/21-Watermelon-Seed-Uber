@@ -5,28 +5,58 @@ import com.team21.uber.driver.model.DriverStatus;
 import java.util.List;
 
 public class DriverExpiredDocument {
-
+ 
     private Long driverId;
-    private String driverName;
-    private DriverStatus driverStatus;
-    private List<DocumentType> expiredDocuments;
-    private int expiredCount;
-
-    public DriverExpiredDocument(Long driverId,
-                                  String driverName,
-                                  DriverStatus driverStatus,
-                                  List<DocumentType> expiredDocuments) {
+    private String name;
+    private DriverStatus status;
+    private List<DocumentType> expiredDocumentTypes;
+ 
+    private DriverExpiredDocument() {}
+ 
+    // Keep the original constructor so existing call sites compile without changes
+    public DriverExpiredDocument(Long driverId, String name, DriverStatus status,
+                                  List<DocumentType> expiredDocumentTypes) {
         this.driverId = driverId;
-        this.driverName = driverName;
-        this.driverStatus = driverStatus;
-        this.expiredDocuments = expiredDocuments;
-        this.expiredCount = expiredDocuments.size();
+        this.name = name;
+        this.status = status;
+        this.expiredDocumentTypes = expiredDocumentTypes;
     }
-
-    public Long getDriverId() { return driverId; }
-    public String getDriverName() { return driverName; }
-    public DriverStatus getDriverStatus() { return driverStatus; }
-    public List<DocumentType> getExpiredDocuments() { return expiredDocuments; }
-    public int getExpiredCount() { return expiredCount; }
+ 
+    public Long getDriverId()                          { return driverId; }
+    public String getName()                            { return name; }
+    public DriverStatus getStatus()                    { return status; }
+    public List<DocumentType> getExpiredDocumentTypes(){ return expiredDocumentTypes; }
+ 
+    public static Builder builder() {
+        return new Builder();
+    }
+ 
+    public static class Builder {
+        private final DriverExpiredDocument dto = new DriverExpiredDocument();
+ 
+        public Builder driverId(Long driverId) {
+            dto.driverId = driverId;
+            return this;
+        }
+ 
+        public Builder name(String name) {
+            dto.name = name;
+            return this;
+        }
+ 
+        public Builder status(DriverStatus status) {
+            dto.status = status;
+            return this;
+        }
+ 
+        public Builder expiredDocumentTypes(List<DocumentType> expiredDocumentTypes) {
+            dto.expiredDocumentTypes = expiredDocumentTypes;
+            return this;
+        }
+ 
+        public DriverExpiredDocument build() {
+            return dto;
+        }
+    }
 }
 
