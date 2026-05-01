@@ -1,16 +1,14 @@
 package com.team21.uber.driver.service;
 
+import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
+import com.team21.uber.driver.dto.DriverEarningsDTO;
 import com.team21.uber.driver.dto.DriverExpiredDocument;
+import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.DocumentType;
 import com.team21.uber.driver.model.Driver;
-import com.team21.uber.driver.model.DriverStatus;
-import com.team21.uber.driver.repository.DriverRepository;
-import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
-import com.team21.uber.driver.dto.DriverRatingRequest;
-import com.team21.uber.driver.dto.DriverEarningsDTO;
-import com.team21.uber.driver.dto.TopDriverDTO;
-import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverDocument;
+import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
 import com.team21.uber.driver.repository.DriverRepository;
 import com.team21.uber.driver.repository.RideNativeRepository;
@@ -21,11 +19,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.*;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
 
 @Service
 public class DriverService {
@@ -40,7 +39,88 @@ public class DriverService {
         this.driverDocumentRepository=driverDocumentRepository;
     }
 
-   
+
+
+    // ── Driver CRUD ──────────────────────────────────────────────
+
+    // GET ALL DRIVERS
+    public List<Driver> getAllDrivers() {
+        return driverRepository.findAll();
+    }
+
+    // GET DRIVER BY ID
+    public Driver getDriverByIdOrThrow(Long id) {
+        return driverRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+    }
+
+    // UPDATE DRIVER
+    public Driver updateDriver(Long id, Driver updatedDriver) {
+        Driver existing = driverRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+
+        if (updatedDriver.getName() != null)          existing.setName(updatedDriver.getName());
+        if (updatedDriver.getEmail() != null)         existing.setEmail(updatedDriver.getEmail());
+        if (updatedDriver.getPhone() != null)         existing.setPhone(updatedDriver.getPhone());
+        if (updatedDriver.getLicenseNumber() != null) existing.setLicenseNumber(updatedDriver.getLicenseNumber());
+        if (updatedDriver.getStatus() != null)        existing.setStatus(updatedDriver.getStatus());
+        if (updatedDriver.getRating() != null)        existing.setRating(updatedDriver.getRating());
+        if (updatedDriver.getTotalRatings() != null)  existing.setTotalRatings(updatedDriver.getTotalRatings());
+        if (updatedDriver.getVehicleDetails() != null) existing.setVehicleDetails(updatedDriver.getVehicleDetails());
+
+        return driverRepository.save(existing);
+    }
+
+    // DELETE DRIVER
+    public void deleteDriver(Long id) {
+        if (!driverRepository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+        }
+        driverRepository.deleteById(id);
+    }
+
+    // ── DriverDocument CRUD ──────────────────────────────────────
+
+    // CREATE DOCUMENT
+    public DriverDocument createDocument(Long driverId, DriverDocument document) {
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        document.setDriver(driver);
+        return driverDocumentRepository.save(document);
+    }
+
+    // GET ALL DOCUMENTS
+    public List<DriverDocument> getAllDocuments() {
+        return driverDocumentRepository.findAll();
+    }
+
+    // GET DOCUMENT BY ID
+    public DriverDocument getDocumentByIdOrThrow(Long id) {
+        return driverDocumentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+    }
+
+    // UPDATE DOCUMENT
+    public DriverDocument updateDocument(Long id, DriverDocument updatedDocument) {
+        DriverDocument existing = driverDocumentRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
+
+        if (updatedDocument.getType() != null)        existing.setType(updatedDocument.getType());
+        if (updatedDocument.getDocumentUrl() != null) existing.setDocumentUrl(updatedDocument.getDocumentUrl());
+        if (updatedDocument.getExpiryDate() != null)  existing.setExpiryDate(updatedDocument.getExpiryDate());
+        if (updatedDocument.getVerified() != null)    existing.setVerified(updatedDocument.getVerified());
+        if (updatedDocument.getMetadata() != null)    existing.setMetadata(updatedDocument.getMetadata());
+
+        return driverDocumentRepository.save(existing);
+    }
+
+    // DELETE DOCUMENT
+    public void deleteDocument(Long id) {
+        if (!driverDocumentRepository.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found");
+        }
+        driverDocumentRepository.deleteById(id);
+    }
 
     // CREATE DRIVER (NEW)
     public Driver createDriver(Driver driver) {
@@ -60,7 +140,7 @@ public class DriverService {
 
         return driverRepository.save(driver);
     }
-    
+
     // SEARCH DRIVERS (status + min/max rating sorted DESC)
     public List<Driver> searchDrivers(DriverStatus status, Double minRating, Double maxRating) {
 
@@ -150,29 +230,29 @@ public class DriverService {
     public boolean hasActiveRides(Long driverId) {
         return rideNativeRepository.hasActiveRides(driverId);
     }
-     @Transactional
+    @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
         driver.setStatus(request.getStatus());
         return driverRepository.save(driver);
     }
 
     // End of S2-F4
- //9.2.5
+    //9.2.5
     public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
 
-    if (type == null || type.isEmpty()) {
-        throw new ResponseStatusException(
-                HttpStatus.BAD_REQUEST,
-                "vehicle type is required"
+        if (type == null || type.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "vehicle type is required"
+            );
+        }
+
+        return driverRepository.findByVehicleTypeAndOptionalStatus(
+                type,
+                status != null ? status.name() : null
         );
     }
-
-    return driverRepository.findByVehicleTypeAndOptionalStatus(
-            type,
-            status != null ? status.name() : null
-    );
-}
-     //Start of S2-F6: Top Rated Driver Report(DTO)
+    //Start of S2-F6: Top Rated Driver Report(DTO)
     public List<TopDriverDTO> getTopRatedDrivers(int limit) {
 
         List<Object[]> results = driverRepository.findTopRatedDrivers(limit);
@@ -267,7 +347,7 @@ public class DriverService {
     }
     //End of S2-F8
 
-   
+
     // Shared helper method used by multiple features
     public Optional<Driver> getDriverById(Long id) {
         return driverRepository.findById(id);
@@ -281,43 +361,43 @@ public class DriverService {
         driver.setStatus(status);
         return driverRepository.save(driver);
     }
-   
-//9.2.9
-public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
 
-      List<Driver> drivers = driverRepository.findAll();
+    //9.2.9
+    public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
 
-    return drivers.stream()
+        List<Driver> drivers = driverRepository.findAll();
 
-            // ✅ filter drivers with at least one expired document
-            .filter(driver ->
-                    driver.getDriverDocuments() != null &&
-                    driver.getDriverDocuments().stream()
-                            .anyMatch(doc ->
+        return drivers.stream()
+
+                // ✅ filter drivers with at least one expired document
+                .filter(driver ->
+                        driver.getDriverDocuments() != null &&
+                                driver.getDriverDocuments().stream()
+                                        .anyMatch(doc ->
+                                                doc.getExpiryDate().isBefore(LocalDate.now())
+                                        )
+                )
+
+                // ✅ map to DTO
+                .map(driver -> {
+
+                    List<DocumentType> expiredDocuments = driver.getDriverDocuments()
+                            .stream()
+                            .filter(doc ->
                                     doc.getExpiryDate().isBefore(LocalDate.now())
                             )
-            )
+                            .map(doc -> doc.getType())
+                            .collect(Collectors.toList());
 
-            // ✅ map to DTO
-            .map(driver -> {
+                    return new DriverExpiredDocument(
+                            driver.getId(),
+                            driver.getName(),
+                            driver.getStatus(),
+                            expiredDocuments
+                    );
+                })
 
-                List<DocumentType> expiredDocuments = driver.getDriverDocuments()
-                        .stream()
-                        .filter(doc ->
-                                doc.getExpiryDate().isBefore(LocalDate.now())
-                        )
-                        .map(doc -> doc.getType()) 
-                        .collect(Collectors.toList());
+                .collect(Collectors.toList());
+    }
 
-                return new DriverExpiredDocument(
-                        driver.getId(),
-                        driver.getName(),
-                        driver.getStatus(),
-                        expiredDocuments
-                );
-            })
-
-            .collect(Collectors.toList());
-}
-   
 }
