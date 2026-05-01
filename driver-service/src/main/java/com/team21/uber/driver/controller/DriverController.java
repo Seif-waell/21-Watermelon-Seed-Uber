@@ -80,6 +80,13 @@ public class DriverController {
                 driverService.fullTextSearch(query, vehicleType, status, minRating, maxRating));
     }
 
+    // ── S2-F11: Index Driver into Elasticsearch ───────────────
+    @PostMapping("/{id}/index")
+    public ResponseEntity<Map<String, Object>> indexDriver(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(driverService.indexDriver(id, "explicit"));
+    }
+
     // ── S2-F2: Update Vehicle Details ────────────────────────────
 
     @PutMapping("/{id}/vehicle")
