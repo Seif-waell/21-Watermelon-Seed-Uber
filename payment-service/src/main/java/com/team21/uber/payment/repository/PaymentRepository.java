@@ -77,4 +77,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     int processPaymentNative(@Param("rideId") Long rideId,
                              @Param("method") String method,
                              @Param("transactionDetails") String transactionDetails);
+
+
 }

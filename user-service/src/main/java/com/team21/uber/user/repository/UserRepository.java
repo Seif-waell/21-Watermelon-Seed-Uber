@@ -9,10 +9,15 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
+
+    Optional<User> findByEmail(String email);
+    boolean existsByEmail(String email);
+    boolean existsByPhone(String phone);
+
 
     @Query(value = """
         SELECT u.*
@@ -85,6 +90,4 @@ public interface UserRepository extends JpaRepository<User, Long> {
           AND status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
         """, nativeQuery = true)
     Long countActiveRidesByUserId(@Param("userId") Long userId);
-    boolean existsByEmail(String email);
-    boolean existsByPhone(String phone);
 }
