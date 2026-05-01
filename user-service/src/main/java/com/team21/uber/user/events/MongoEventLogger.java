@@ -47,9 +47,8 @@ public class MongoEventLogger implements EntityObserver {
 
             EventType type = EventType.AUTH;
             MongoEvent ev = eventFactory.createEvent(type, params);
-            if (ev instanceof AuthEvent ae) {
-                repo.save(ae);
-            }
+            // user-service EventFactory always returns AuthEvent for AUTH type
+            repo.save((AuthEvent) ev);
         } catch (Exception ex) {
             log.warn("MongoEventLogger failed to persist event {}: {}", eventType, ex.getMessage());
         }
