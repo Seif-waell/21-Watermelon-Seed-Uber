@@ -21,6 +21,7 @@ import co.elastic.clients.elasticsearch._types.query_dsl.RangeQuery;
 import jakarta.transaction.Transactional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
 import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
 import org.springframework.data.elasticsearch.core.SearchHits;
@@ -48,7 +49,7 @@ public class DriverService {
     private final DriverRepository driverRepository;
     private final RideNativeRepository rideNativeRepository;
     private final DriverDocumentRepository driverDocumentRepository;
-    private final DriverSearchRepository driverSearchRepository;
+    private final ObjectProvider<DriverSearchRepository> searchRepoProvider;
     private final ElasticsearchOperations elasticsearchOperations;
     private final ElasticsearchHitAdapter elasticsearchHitAdapter;
     private final EventPublisher eventPublisher;
@@ -56,13 +57,13 @@ public class DriverService {
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
                          DriverDocumentRepository driverDocumentRepository,
-                         DriverSearchRepository driverSearchRepository,
+                         ObjectProvider<DriverSearchRepository> searchRepoProvider,
                          ElasticsearchOperations elasticsearchOperations,
-                         ElasticsearchHitAdapter elasticsearchHitAdapter,EventPublisher eventPublisher) {
+                         ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
-        this.driverSearchRepository = driverSearchRepository;
+        this.searchRepoProvider = searchRepoProvider;
         this.elasticsearchOperations = elasticsearchOperations;
         this.elasticsearchHitAdapter = elasticsearchHitAdapter;
         this.eventPublisher = eventPublisher;
@@ -107,12 +108,25 @@ public class DriverService {
 
         Driver saved = driverRepository.save(existing);
         publish("PROFILE_UPDATED", saved.getId(), Map.of());
+        try {
+            indexDriver(saved.getId(), "auto_crud_update");
+        } catch (Exception ex) {
+            log.warn("Auto-index on update failed: {}", ex.getMessage());
+        }
         return saved;
     }
     //--delete driver----
     public void deleteDriver(Long id) {
         if (!driverRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+        }
+        DriverSearchRepository searchRepo = searchRepoProvider.getIfAvailable();
+        if (searchRepo != null) {
+            try {
+                searchRepo.deleteById(String.valueOf(id));
+            } catch (Exception ex) {
+                log.warn("Auto-remove from ES failed: {}", ex.getMessage());
+            }
         }
         driverRepository.deleteById(id);
         publish("DRIVER_DELETED", id, Map.of());
@@ -164,6 +178,11 @@ public class DriverService {
         if (driver.getTotalRatings() == null) driver.setTotalRatings(0);
         Driver saved = driverRepository.save(driver);
         publish("DRIVER_CREATED", saved.getId(), Map.of());
+        try {
+            indexDriver(saved.getId(), "auto_crud_create");
+        } catch (Exception ex) {
+            log.warn("Auto-index on create failed: {}", ex.getMessage());
+        }
         return saved;
     }
 
@@ -247,6 +266,55 @@ public class DriverService {
             log.warn("Elasticsearch unavailable, falling back to PostgreSQL: {}", e.getMessage());
             return fallbackFullTextSearch(query, vehicleType, status, minRating, maxRating);
         }
+    }
+
+    // ── S2-F11: Index Driver into Elasticsearch ──────────────
+
+    public Map<String, Object> indexDriver(Long driverId, String source) {
+        Driver driver = getDriverByIdOrThrow(driverId);
+
+        String vehicleType = null;
+        String description = "";
+        if (driver.getVehicleDetails() != null) {
+            Object vt = driver.getVehicleDetails().get("vehicleType");
+            if (vt != null) vehicleType = String.valueOf(vt);
+            Object desc = driver.getVehicleDetails().get("description");
+            if (desc != null) description = String.valueOf(desc);
+        }
+
+        DriverSearchDocument doc = new DriverSearchDocument(
+                String.valueOf(driver.getId()),
+                driver.getName(),
+                description,
+                driver.getStatus() == null ? null : driver.getStatus().name(),
+                vehicleType,
+                driver.getRating()
+        );
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("driverId", String.valueOf(driver.getId()));
+
+        DriverSearchRepository searchRepo = searchRepoProvider.getIfAvailable();
+        boolean indexed = false;
+        String message;
+        if (searchRepo == null) {
+            message = "Elasticsearch not available; index skipped";
+            log.warn(message);
+        } else {
+            try {
+                searchRepo.save(doc);
+                indexed = true;
+                message = "Driver indexed";
+            } catch (Exception ex) {
+                message = "Index failed: " + ex.getMessage();
+                log.warn("indexDriver failed for {}: {}", driverId, ex.getMessage());
+            }
+        }
+
+        response.put("indexed", indexed);
+        response.put("message", message);
+        publish("INDEXED", driver.getId(), Map.of("source", source, "indexed", String.valueOf(indexed)));
+        return response;
     }
 
     private List<DriverSearchResultDTO> fallbackFullTextSearch(
