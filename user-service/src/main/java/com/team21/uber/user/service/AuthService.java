@@ -37,32 +37,26 @@ public class AuthService {
     }
 
     public AuthResponse register(RegisterRequest request) {
-        // a) Validate fields
-        if (isBlank(request.getName()) || isBlank(request.getEmail())
-                || isBlank(request.getPassword()) || isBlank(request.getPhone())) {
+        if (isBlank(request.name()) || isBlank(request.email())
+                || isBlank(request.password()) || isBlank(request.phone())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "All fields are required");
         }
 
-        // b) Check uniqueness
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmail(request.email())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email already registered");
         }
-        if (userRepository.existsByPhone(request.getPhone())) {
+        if (userRepository.existsByPhone(request.phone())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Phone already registered");
         }
-
-        // c) Hash password
-        // d) Create user with RIDER role and ACTIVE status
         User user = new User();
-        user.setName(request.getName());
-        user.setEmail(request.getEmail());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setPhone(request.getPhone());
+        user.setName(request.name());
+        user.setEmail(request.email());
+        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setPhone(request.phone());
         user.setRole(Role.RIDER);
         user.setStatus(UserStatus.ACTIVE);
         user = userRepository.save(user);
 
-        // e) Log REGISTERED event to MongoDB
         try {
             AuthEvent event = new AuthEvent(
                     user.getId(),
@@ -72,13 +66,9 @@ public class AuthService {
             );
             authEventRepository.save(event);
         } catch (Exception e) {
-            // soft dependency — do not fail if MongoDB is down
         }
 
-        // f) Generate token
         String token = jwtService.issueToken(user.getId(), user.getEmail(), user.getRole().name());
-
-        // g) Return token and expiration
         return new AuthResponse(token, jwtService.getExpirationMs());
     }
 
