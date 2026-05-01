@@ -1,16 +1,9 @@
 package com.team21.uber.driver.controller;
 
-import com.team21.uber.driver.dto.DriverExpiredDocument;
-import com.team21.uber.driver.model.Driver;
-import com.team21.uber.driver.model.DriverStatus;
-import com.team21.uber.driver.service.DriverService;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
-import com.team21.uber.driver.dto.DriverRatingRequest;
 import com.team21.uber.driver.dto.DriverEarningsDTO;
+import com.team21.uber.driver.dto.DriverExpiredDocument;
+import com.team21.uber.driver.dto.DriverRatingRequest;
 import com.team21.uber.driver.dto.TopDriverDTO;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
@@ -38,6 +31,31 @@ public class DriverController {
     @PostMapping
     public ResponseEntity<Driver> createDriver(@RequestBody Driver driver) {
         return ResponseEntity.ok(driverService.createDriver(driver));
+    }
+
+    // GET ALL DRIVERS
+    @GetMapping
+    public ResponseEntity<List<Driver>> getAllDrivers() {
+        return ResponseEntity.ok(driverService.getAllDrivers());
+    }
+
+    // GET DRIVER BY ID
+    @GetMapping("/{id}")
+    public ResponseEntity<Driver> getDriverById(@PathVariable Long id) {
+        return ResponseEntity.ok(driverService.getDriverByIdOrThrow(id));
+    }
+
+    // UPDATE DRIVER
+    @PutMapping("/{id}")
+    public ResponseEntity<Driver> updateDriver(@PathVariable Long id, @RequestBody Driver driver) {
+        return ResponseEntity.ok(driverService.updateDriver(id, driver));
+    }
+
+    // DELETE DRIVER
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteDriver(@PathVariable Long id) {
+        driverService.deleteDriver(id);
+        return ResponseEntity.noContent().build();
     }
 
     // SEARCH DRIVERS (S2-F1)
@@ -72,19 +90,19 @@ public class DriverController {
     }
     @GetMapping("/vehicle-type")
     public ResponseEntity<List<Driver>> getDriversByVehicleType(
-        @RequestParam String type,
-        @RequestParam(required = false) DriverStatus status) {
+            @RequestParam String type,
+            @RequestParam(required = false) DriverStatus status) {
 
-    return ResponseEntity.ok(
-            driverService.getDriversByVehicleType(type, status)
-    );
-}
-@GetMapping("/documents/expired")
-public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
-    return ResponseEntity.ok(
-            driverService.getDriversWithExpiredDocuments()
-    );
-}
+        return ResponseEntity.ok(
+                driverService.getDriversByVehicleType(type, status)
+        );
+    }
+    @GetMapping("/documents/expired")
+    public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
+        return ResponseEntity.ok(
+                driverService.getDriversWithExpiredDocuments()
+        );
+    }
     // Start of S2-F2: Update Vehicle Details
 
     @PutMapping("/{id}/vehicle")
@@ -138,7 +156,7 @@ public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
     }
     //End of S2-F6
 
-    
+
     // Start of S2-F7: Rate a Driver After Ride
 
     @PostMapping("/{id}/rate")
@@ -189,8 +207,8 @@ public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
         return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
     }
     //end of S2-F8
-  
-  //S2-F3 START
+
+    //S2-F3 START
     @GetMapping("/{id}/earnings")
     public DriverEarningsDTO getDriverEarnings(
             @PathVariable Long id,
