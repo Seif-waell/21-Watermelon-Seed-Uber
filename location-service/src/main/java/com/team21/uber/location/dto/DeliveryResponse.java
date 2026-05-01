@@ -73,4 +73,33 @@ public class DeliveryResponse {
     public void setMetadata(Map<String, Object> metadata) {
         this.metadata = metadata;
     }
+
+    public static Builder builder() { return new Builder(); }
+
+    public static final class Builder {
+        private Long id;
+        private Long driverId;
+        private Double latitude;
+        private Double longitude;
+        private LocalDateTime timestamp;
+        private Map<String, Object> metadata;
+
+        public Builder id(Long v) { this.id = v; return this; }
+        public Builder driverId(Long v) { this.driverId = v; return this; }
+        public Builder latitude(Double v) { this.latitude = v; return this; }
+        public Builder longitude(Double v) { this.longitude = v; return this; }
+        public Builder timestamp(LocalDateTime v) { this.timestamp = v; return this; }
+        public Builder metadata(Map<String, Object> v) { this.metadata = v; return this; }
+
+        public DeliveryResponse build() {
+            DeliveryResponse dto = new DeliveryResponse();
+            dto.setId(id);
+            dto.setDriverId(driverId);
+            dto.setLatitude(latitude);
+            dto.setLongitude(longitude);
+            dto.setTimestamp(timestamp);
+            dto.setMetadata(metadata);
+            return dto;
+        }
+    }
 }
