@@ -27,6 +27,9 @@ import org.springframework.data.elasticsearch.core.SearchHits;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.team21.uber.driver.events.EventPublisher;
+
+
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -48,19 +51,33 @@ public class DriverService {
     private final DriverSearchRepository driverSearchRepository;
     private final ElasticsearchOperations elasticsearchOperations;
     private final ElasticsearchHitAdapter elasticsearchHitAdapter;
+    private final EventPublisher eventPublisher;
 
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
                          DriverDocumentRepository driverDocumentRepository,
                          DriverSearchRepository driverSearchRepository,
                          ElasticsearchOperations elasticsearchOperations,
-                         ElasticsearchHitAdapter elasticsearchHitAdapter) {
+                         ElasticsearchHitAdapter elasticsearchHitAdapter,EventPublisher eventPublisher) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
         this.driverSearchRepository = driverSearchRepository;
         this.elasticsearchOperations = elasticsearchOperations;
         this.elasticsearchHitAdapter = elasticsearchHitAdapter;
+        this.eventPublisher = eventPublisher;
+    }
+
+    private void publish(String action, Long driverId, Map<String, Object> extra) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("driverId", driverId);
+            payload.put("action", action);
+            if (extra != null) payload.putAll(extra);
+            eventPublisher.notifyObservers(action, payload);
+        } catch (Exception ex) {
+            log.warn("Failed to publish event {}: {}", action, ex.getMessage());
+        }
     }
 
     // ── Driver CRUD ──────────────────────────────────────────────
@@ -74,6 +91,7 @@ public class DriverService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
     }
 
+    //-----update driver------
     public Driver updateDriver(Long id, Driver updatedDriver) {
         Driver existing = driverRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
@@ -87,14 +105,17 @@ public class DriverService {
         if (updatedDriver.getTotalRatings() != null)   existing.setTotalRatings(updatedDriver.getTotalRatings());
         if (updatedDriver.getVehicleDetails() != null) existing.setVehicleDetails(updatedDriver.getVehicleDetails());
 
-        return driverRepository.save(existing);
+        Driver saved = driverRepository.save(existing);
+        publish("PROFILE_UPDATED", saved.getId(), Map.of());
+        return saved;
     }
-
+    //--delete driver----
     public void deleteDriver(Long id) {
         if (!driverRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         }
         driverRepository.deleteById(id);
+        publish("DRIVER_DELETED", id, Map.of());
     }
 
     // ── DriverDocument CRUD ──────────────────────────────────────
@@ -141,8 +162,11 @@ public class DriverService {
         if (driver.getStatus() == null)       driver.setStatus(DriverStatus.OFFLINE);
         if (driver.getRating() == null)       driver.setRating(0.0);
         if (driver.getTotalRatings() == null) driver.setTotalRatings(0);
-        return driverRepository.save(driver);
+        Driver saved = driverRepository.save(driver);
+        publish("DRIVER_CREATED", saved.getId(), Map.of());
+        return saved;
     }
+
 
     // ── S2-F1: Search Drivers ────────────────────────────────────
 
@@ -265,7 +289,9 @@ public class DriverService {
         if (existing == null) existing = new HashMap<>();
         if (vehicleDetails != null) existing.putAll(vehicleDetails);
         driver.setVehicleDetails(existing);
-        return driverRepository.save(driver);
+        Driver saved = driverRepository.save(driver);
+        publish("VEHICLE_DETAILS_UPDATED", saved.getId(), Map.of());
+        return saved;
     }
 
     // ── S2-F3: Driver Earnings ───────────────────────────────────
@@ -295,7 +321,10 @@ public class DriverService {
     @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
         driver.setStatus(request.getStatus());
-        return driverRepository.save(driver);
+        Driver saved = driverRepository.save(driver);
+        publish("AVAILABILITY_UPDATED", saved.getId(),
+                Map.of("status", String.valueOf(saved.getStatus())));
+        return saved;
     }
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────
@@ -342,7 +371,9 @@ public class DriverService {
                 / (currentTotalRatings + 1);
         driver.setRating(newAverage);
         driver.setTotalRatings(currentTotalRatings + 1);
-        return driverRepository.save(driver);
+        Driver saved = driverRepository.save(driver);
+        publish("RATING_RECORDED", saved.getId(), Map.of());
+        return saved;
     }
 
     // ── S2-F8: Verify Driver Document ────────────────────────────
@@ -377,10 +408,10 @@ public class DriverService {
         metadata.put("verifiedBy", verifiedBy);
         document.setMetadata(metadata);
         driverDocumentRepository.save(document);
+        publish("DOCUMENT_VERIFIED", driverId, Map.of("documentId", String.valueOf(documentId)));
 
         return driver;
     }
-
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 
     public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
