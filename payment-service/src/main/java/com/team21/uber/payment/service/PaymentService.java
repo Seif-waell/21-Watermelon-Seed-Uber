@@ -1,14 +1,11 @@
 package com.team21.uber.payment.service;
 
-import com.team21.uber.payment.dto.AppliedCouponDTO;
-import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentCoupon;
-import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.model.*;
-import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
