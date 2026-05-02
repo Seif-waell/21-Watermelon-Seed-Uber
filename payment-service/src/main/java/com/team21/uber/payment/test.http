@@ -159,7 +159,7 @@ GET http://localhost:8080/api/payments/search?startDate=2026-03-01T00:00:00&endD
 ###############################################
 
 ### Login as ADMIN - save the token from response
-POST http://localhost:8080/api/auth/login
+POST http://localhost:8081/api/auth/login
 Content-Type: application/json
 
 {
@@ -167,12 +167,14 @@ Content-Type: application/json
   "password": "adminpass"
 }
 
-###eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NjY2OTA5LCJleHAiOjE3Nzc3NTMzMDl9.Gyn8DE07gobqGk2NVODjDeUkMVp-56zbHFaLFgRn9-w
+###eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NzMyMTgyLCJleHAiOjE3Nzc4MTg1ODJ9.Xrei_EeAA5fFa4w5YS1U6QRdL5r41FU_rTgWqFgsaSU
+
+
 
 ###
 
 ### Login as RIDER - save the token from response
-POST http://localhost:8080/api/auth/login
+POST http://localhost:8081/api/auth/login
 Content-Type: application/json
 
 {
@@ -285,8 +287,8 @@ GET http://localhost:8080/api/payments/health
 ###############################################
 
 ### Valid RIDER token - GET all payments - expect 200
-GET http://localhost:8080/api/payments
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+GET http://localhost:8085/api/payments
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NzM1OTM4LCJleHAiOjE3Nzc4MjIzMzh9._owNU-8TDtUq7Y4wlPKZACUDvy-Ne7Vn-nncCHQtIiM
 ###
 
 ### Valid RIDER token - GET payment by ID - expect 200 or 404
@@ -298,15 +300,15 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsI
 ### Valid RIDER token - POST create payment - expect 201
 POST http://localhost:8085/api/payments
 Content-Type: application/json
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NzM1OTM4LCJleHAiOjE3Nzc4MjIzMzh9._owNU-8TDtUq7Y4wlPKZACUDvy-Ne7Vn-nncCHQtIiM
 
 {
   "rideId": 1,
   "userId": 1,
-  "amount": 100.0,
+  "amount": 200.0,
   "method": "CREDIT_CARD",
   "status": "COMPLETED",
-  "createdAt": "2026-03-10T09:00:00"
+  "createdAt": "2026-03-15T09:00:00"
 }
 
 ###
@@ -328,7 +330,14 @@ GET http://localhost:8085/api/payments/reports/revenue?startDate=2026-01-01&endD
 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY2OTMzLCJleHAiOjE3Nzc3NTMzMzN9.7y9OmcCSvoQyM-9vvGeXGIt7aUHdFpE1XBaarA165DA
 
 ###
+POST http://localhost:8081/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "adminpass"
+}
 
 ### Valid ADMIN token - GET top used coupons - expect 200
 GET http://localhost:8085/api/payments/coupons/top-used?limit=5
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NjY2OTA5LCJleHAiOjE3Nzc3NTMzMDl9.Gyn8DE07gobqGk2NVODjDeUkMVp-56zbHFaLFgRn9-w
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3NzM1NjE3LCJleHAiOjE3Nzc4MjIwMTd9.GLK4Lpwk_nqdDEXjrwsMrKmp0ihOfszud7AaW47I9sE
