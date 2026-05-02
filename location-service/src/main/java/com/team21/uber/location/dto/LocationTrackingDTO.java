@@ -3,6 +3,10 @@ package com.team21.uber.location.dto;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * Slim DTO for tracking-row responses (record + timeline endpoints).
+ * Built via the static inner Builder.
+ */
 public class LocationTrackingDTO {
 
     private UUID trackingId;
@@ -35,7 +39,8 @@ public class LocationTrackingDTO {
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
 
-
+    public Boolean getSuccess() { return success; }
+    public void setSuccess(Boolean success) { this.success = success; }
 
     public static class Builder {
         private final LocationTrackingDTO dto = new LocationTrackingDTO();
@@ -46,7 +51,7 @@ public class LocationTrackingDTO {
         public Builder longitude(Double v) { dto.longitude = v; return this; }
         public Builder accuracy(Double v) { dto.accuracy = v; return this; }
         public Builder timestamp(Instant v) { dto.timestamp = v; return this; }
-
+        public Builder success(Boolean v) { dto.success = v; return this; }
 
         public LocationTrackingDTO build() { return dto; }
     }
