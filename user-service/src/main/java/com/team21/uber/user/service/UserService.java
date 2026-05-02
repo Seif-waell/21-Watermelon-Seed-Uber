@@ -924,14 +924,18 @@
 //}
 package com.team21.uber.user.service;
 
+import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.cache.CacheInvalidator;
 import com.team21.uber.user.dto.*;
+import com.team21.uber.user.events.EventPublisher;
 import com.team21.uber.user.model.*;
 import com.team21.uber.user.repository.*;
 
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -945,13 +949,17 @@ public class UserService {
     private final UserRepository userRepository;
     private final SavedAddressRepository savedAddressRepository;
     private final CacheInvalidator cacheInvalidator;
+    private final EventPublisher eventPublisher;
+
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
-                       CacheInvalidator cacheInvalidator) {
+                       CacheInvalidator cacheInvalidator,
+                       EventPublisher eventPublisher) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
+        this.eventPublisher = eventPublisher;
     }
 
     // =========================
@@ -1015,7 +1023,6 @@ public class UserService {
         user.setName(updated.getName());
         user.setEmail(updated.getEmail());
         user.setPhone(updated.getPhone());
-        user.setRole(updated.getRole());
         user.setStatus(updated.getStatus());
         user.setPreferences(updated.getPreferences());
 
@@ -1219,5 +1226,37 @@ public class UserService {
         cacheInvalidator.evictPattern("user-service::S1-F9::*");
         cacheInvalidator.evictPattern("user-service::S1-F12::*"); // ← add this
 
+    }
+
+    public User updateRole(Long id, UpdateRoleRequest req) {
+
+        User user = userRepository.findById(id)
+                .orElseThrow(()-> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        Role newRole;
+        try {
+            newRole = Role.valueOf(req.getRole());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid role: " + req.getRole());
+        }
+
+        Role oldRole = user.getRole();
+        user.setRole(newRole);
+        User saved = userRepository.save(user);
+
+        // [CC-2-e] Log ROLE_CHANGED to auth_events via Observer chain
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", String.valueOf(saved.getId()));
+        payload.put("action", "ROLE_CHANGED");
+        payload.put("oldRole", oldRole != null ? oldRole.name() : null);
+        payload.put("newRole", newRole.name());
+        eventPublisher.notifyObservers("ROLE_CHANGED", payload);
+
+        // [CC-2-f] Invalidate user detail cache + S1-F12 activity feed cache
+        cacheInvalidator.evictPattern("user-service::user::" + id);
+        cacheInvalidator.evictPattern("*S1-F12::" + id + "*");
+
+        return saved;
     }
 }
