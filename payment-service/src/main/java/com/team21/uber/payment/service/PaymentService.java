@@ -6,7 +6,6 @@ import com.team21.uber.payment.model.PaymentCoupon;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.model.*;
-import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
@@ -397,6 +396,28 @@ public class PaymentService {
         if (request.getCardLastFour() != null) {
             details.put("cardLastFour", request.getCardLastFour());
         }
+        // ── M2 addition: compute and store surgeFee ──────────────────────────
+        double surgeFee=2.0;
+        try {
+            String metadataJson = paymentRepository.findRideMetadataById(rideId);
+            if (metadataJson != null) {
+                Map<String, Object> metadata = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .readValue(metadataJson, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+                Object multiplierObj = metadata.get("surgeMultiplier");
+                if (multiplierObj != null) {
+                    double surgeMultiplier = Double.parseDouble(multiplierObj.toString());
+                    double baseFare = payment.getAmount() / surgeMultiplier;
+                    surgeFee = baseFare * (surgeMultiplier - 1);
+                } else {
+                    surgeFee = payment.getAmount() * 0.15;
+                }
+            } else {
+                surgeFee = payment.getAmount() * 0.15;
+            }
+        } catch (Exception e) {
+            surgeFee = payment.getAmount() * 0.15;
+        }
+        details.put("surgeFee", surgeFee);
 
         // 6. Convert to JSON string
         String transactionDetailsJson;

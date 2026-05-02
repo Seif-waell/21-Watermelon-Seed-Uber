@@ -8,6 +8,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -21,11 +23,13 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private final JwtService jwtService;
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
+
+    private final JwtService   jwtService;
     private final JdbcTemplate jdbcTemplate;
 
     public JwtAuthenticationFilter(JwtService jwtService, JdbcTemplate jdbcTemplate) {
-        this.jwtService = jwtService;
+        this.jwtService   = jwtService;
         this.jdbcTemplate = jdbcTemplate;
     }
 
@@ -38,33 +42,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
+    protected void doFilterInternal(HttpServletRequest  request,
                                     HttpServletResponse response,
-                                    FilterChain filterChain)
+                                    FilterChain         filterChain)
             throws ServletException, IOException {
 
-        // Build the Chain of Responsibility
-        AuthHandler tokenExtraction = new TokenExtractionHandler();
-        AuthHandler signatureValidation = new SignatureValidationHandler(jwtService);
-        AuthHandler userLoader = new UserLoaderHandler(jdbcTemplate);
-        AuthHandler roleAuth = new RoleAuthorizationHandler(null); // USER level - any role
-
-        tokenExtraction.setNext(signatureValidation);
-        signatureValidation.setNext(userLoader);
-        userLoader.setNext(roleAuth);
+        // Build the Chain of Responsibility (DP-3)
+        AuthHandler head = new TokenExtractionHandler();
+        head.setNext(new SignatureValidationHandler(jwtService))
+                .setNext(new UserLoaderHandler(jdbcTemplate))
+                .setNext(new RoleAuthorizationHandler());
 
         AuthContext ctx = new AuthContext(request, response);
-        boolean success = tokenExtraction.handle(ctx);
+        boolean success = head.handle(ctx);
 
-        if (success) {
-            UsernamePasswordAuthenticationToken authToken =
-                    new UsernamePasswordAuthenticationToken(
-                            ctx.getEmail(),
-                            null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + ctx.getRole()))
-                    );
-            SecurityContextHolder.getContext().setAuthentication(authToken);
-            filterChain.doFilter(request, response);
+        if (!success) {
+            log.debug("Auth chain failed [{} ]: {}", ctx.getErrorStatus(), ctx.getErrorMessage());
+            response.setStatus(ctx.getErrorStatus());
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
+            return;
         }
+
+        String role = ctx.getRole() == null ? "RIDER" : ctx.getRole();
+        log.debug("Auth OK: userId={} role={}", ctx.getUserId(), role);
+
+        var authToken = new UsernamePasswordAuthenticationToken(
+                ctx.getUserId(),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + role))
+        );
+        SecurityContextHolder.getContext().setAuthentication(authToken);
+        filterChain.doFilter(request, response);
     }
 }
