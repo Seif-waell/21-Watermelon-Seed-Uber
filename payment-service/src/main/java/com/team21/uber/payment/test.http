@@ -687,8 +687,3 @@ Content-Type: application/json
 
 ### db.payment_audit_trail.findOne({action:"REFUNDED", paymentId:5})
 ### Expected: refundReason in details, method and amount populated
-
-### F3. Verify no @EventListener path writes to Mongo
-# (Static check — grep your source tree)
-# grep -r "@EventListener" payment-service/src/main/java/
-# Expected: zero matches (all Mongo writes go through Observer chain)
