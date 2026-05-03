@@ -54,9 +54,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         // If any handler failed, write the error response and stop
         if (ctx.hasError()) {
-            response.setStatus(ctx.getErrorStatus());
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
+            if (!response.isCommitted()) {
+                response.setStatus(ctx.getErrorStatus());
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
+                response.getWriter().flush();
+            }
             return;
         }
 
