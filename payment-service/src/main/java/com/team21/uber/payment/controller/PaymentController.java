@@ -141,4 +141,12 @@ public class PaymentController {
         return ResponseEntity.ok(topCoupons);
     }
 
+    @PostMapping("/{id}/refund-surge-adjusted")
+    public ResponseEntity<RefundResponseDTO> refundSurgeAdjusted(
+            @PathVariable Long id,
+            @RequestBody RefundRequestDTO request) {
+        RefundResponseDTO response = paymentService.refundSurgeAdjusted(id, request);
+        return ResponseEntity.ok(response);
+    }
+
 }

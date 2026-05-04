@@ -294,6 +294,73 @@ public class PaymentService {
     }
 
     @Transactional
+    public RefundResponseDTO refundSurgeAdjusted(Long paymentId, RefundRequestDTO requestDTO) {
+        // a. Find payment
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        // b. Validate payment status is COMPLETED
+        if (payment.getStatus() != PaymentStatus.COMPLETED) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Only COMPLETED payments can be refunded. Current status: " + payment.getStatus());
+        }
+
+        // c. Build RefundRequest and select strategy
+        com.team21.uber.payment.strategy.RefundRequest strategyRequest =
+                new com.team21.uber.payment.strategy.RefundRequest(
+                        requestDTO.getReason(), requestDTO.isRefundSurge());
+
+        com.team21.uber.payment.strategy.RefundStrategySelector selector =
+                new com.team21.uber.payment.strategy.RefundStrategySelector();
+
+        com.team21.uber.payment.strategy.RefundStrategy strategy =
+                selector.select(payment, strategyRequest);
+
+        // d. Log REFUND_DENIED if NoRefundStrategy and return 400
+        if (strategy instanceof com.team21.uber.payment.strategy.NoRefundStrategy) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    com.team21.uber.payment.strategy.NoRefundStrategy.REASON_MESSAGE);
+        }
+
+        // e. Calculate refund amount via strategy
+        com.team21.uber.payment.strategy.RefundResult result =
+                strategy.calculateRefund(payment, strategyRequest);
+
+        // f. Update payment status
+        payment.setStatus(PaymentStatus.REFUNDED);
+
+        // g. Update transactionDetails JSONB
+        Map<String, Object> details = payment.getTransactionDetails();
+        if (details == null) {
+            details = new HashMap<>();
+        }
+        details.put("refundAmount", result.getAmount());
+        details.put("refundSurgeIncluded", requestDTO.isRefundSurge());
+        details.put("refundReason", requestDTO.getReason());
+        details.put("refundedAt", LocalDateTime.now().toString());
+        payment.setTransactionDetails(details);
+
+        // h. Save
+        Payment saved = paymentRepository.save(payment);
+
+        // i. Build response DTO
+        RefundResponseDTO response = new RefundResponseDTO();
+        response.setPaymentId(saved.getId());
+        response.setRideId(saved.getRideId());
+        response.setUserId(saved.getUserId());
+        response.setOriginalAmount(saved.getAmount());
+        response.setRefundAmount(result.getAmount());
+        response.setMethod(saved.getMethod());
+        response.setStatus(saved.getStatus());
+        response.setStrategyUsed(strategy.getClass().getSimpleName());
+        response.setSurgeFeeIncluded(requestDTO.isRefundSurge());
+        response.setTransactionDetails(saved.getTransactionDetails());
+        response.setRefundedAt(LocalDateTime.now());
+
+        return response;
+    }
+
+    @Transactional
     public Payment retryPayment(Long id) {
         Payment payment = getPaymentById(id);
 
@@ -470,4 +537,6 @@ public class PaymentService {
                     .body(Map.of("message", ex.getReason()));
         }
     }
+
+
 }
