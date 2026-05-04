@@ -234,12 +234,12 @@ GET http://localhost:8080/api/payments/1/details
 ###
 
 ### No token - GET top used coupons - expect 401
-GET http://localhost:8080/api/payments/coupons/top-used?limit=5
+GET http://localhost:8085/api/payments/coupons/top-used?limit=5
 
 ###
 
 ### No token - PUT refund - expect 401
-PUT http://localhost:8080/api/payments/1/refund
+PUT http://localhost:8085/api/payments/1/refund
 Content-Type: application/json
 
 {
@@ -249,7 +249,7 @@ Content-Type: application/json
 ###
 
 ### No token - PUT retry - expect 401
-PUT http://localhost:8080/api/payments/1/retry
+PUT http://localhost:8085/api/payments/1/retry
 
 ###############################################
 # STEP 3: Payment service - INVALID token tests
@@ -257,7 +257,7 @@ PUT http://localhost:8080/api/payments/1/retry
 ###############################################
 
 ### Invalid token - expect 401
-GET http://localhost:8080/api/payments
+GET http://localhost:8085/api/payments
 Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsInVpZCI6Miwicm9sZSI6IlJJREVSIiwiaWF0IjoxNzc3NjY0MzUyLCJleHAiOjE3Nzc3NTA3NTJ9.UzhlCWdj4WnqTb-6hI1_qTJo2ddQIUdtMnGe4BbvbU3
 
 ###
