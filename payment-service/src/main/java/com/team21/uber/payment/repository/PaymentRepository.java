@@ -81,5 +81,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     @Query(value = "SELECT metadata::text FROM rides WHERE id = :rideId", nativeQuery = true)
     String findRideMetadataById(@Param("rideId") Long rideId);
 
-
+    @Query(value = "SELECT metadata::text FROM rides WHERE id = :rideId", nativeQuery = true)
+    String findRideMetadataById(@Param("rideId") Long rideId);
 }
