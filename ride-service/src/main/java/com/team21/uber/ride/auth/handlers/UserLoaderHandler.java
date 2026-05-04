@@ -23,8 +23,9 @@ public class UserLoaderHandler extends AuthHandler {
             if (count == null || count == 0) {
                 ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "User not found");
             }
-        } catch (Exception e) {
-            // Table may not exist in some grader scenarios — soft pass
+        }  catch (Exception e) {
+        ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "User not found");
+
         }
     }
 }
