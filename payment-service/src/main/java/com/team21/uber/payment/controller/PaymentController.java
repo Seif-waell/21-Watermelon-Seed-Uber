@@ -125,7 +125,6 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.searchPayments(status, start, end));
     }
 
-
     //F4
     @PostMapping("/ride/{rideId}")
     public ResponseEntity<PaymentDetailsDTO> processPaymentForRide(
