@@ -1,6 +1,7 @@
 package com.team21.uber.payment.service;
 
 import com.team21.uber.payment.dto.*;
+import com.team21.uber.payment.cache.CacheInvalidator;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentCoupon;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
@@ -11,6 +12,11 @@ import com.team21.uber.payment.events.EventPublisher;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+
+
+//import jakarta.transaction.Transactional;
+import org.springframework.cache.annotation.CachePut;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
@@ -36,16 +42,19 @@ public class PaymentService {
     private final CouponRepository couponRepository;
     private final PaymentCouponRepository paymentCouponRepository;
     private final EventPublisher eventPublisher;
+    private final CacheInvalidator cacheInvalidator;
 
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
                           PaymentCouponRepository paymentCouponRepository,
-                          EventPublisher eventPublisher) {
+                          EventPublisher eventPublisher,
+                         CacheInvalidator cacheInvalidator) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
         this.eventPublisher = eventPublisher;
-    }
+        this.cacheInvalidator = cacheInvalidator;
+    // CRUD
 
     public Payment createPayment(Payment payment) {
         if (payment.getStatus() == null) {
@@ -69,6 +78,7 @@ public class PaymentService {
         return saved;
     }
 
+    @Cacheable(value = "payment", key = "#id")
     public Payment getPaymentById(Long id) {
         return paymentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
@@ -92,7 +102,10 @@ public class PaymentService {
         if (updated.getTransactionDetails() != null) {
             existing.setTransactionDetails(updated.getTransactionDetails());
         }
-        return paymentRepository.save(existing);
+
+        Payment saved = paymentRepository.save(existing);
+        invalidatePaymentCaches(id);   // PUT /api/payments/{id}
+        return saved;
     }
 
     public void deletePayment(Long id) {
@@ -103,7 +116,11 @@ public class PaymentService {
         payload.put("method", payment.getMethod() != null ? payment.getMethod().name() : null);
         payload.put("amount", payment.getAmount());
         eventPublisher.notifyObservers("PAYMENT_DELETED", payload);
+        invalidatePaymentCaches(id);
     }
+
+    //S5-F6
+    @Cacheable(value = "S5-F6", key = "#startDate + ':' + #endDate")
 
     public RevenueReportDTO getRevenueReport(LocalDateTime startDate, LocalDateTime endDate) {
         if (startDate.isAfter(endDate)) {
@@ -112,6 +129,9 @@ public class PaymentService {
                     "startDate must not be after endDate"
             );
         }
+
+
+        // 3. Completed payments
         Double totalRevenue = paymentRepository.sumAmountByStatusAndDateRange(
                 PaymentStatus.COMPLETED, startDate, endDate);
         Long totalTransactions = paymentRepository.countByStatusAndDateRange(
@@ -134,6 +154,7 @@ public class PaymentService {
         );
     }
 
+    //S5-F5
     @Transactional
     public PaymentDetailsDTO applyCoupon(Long paymentId, Long couponId) {
         Payment payment = paymentRepository.findById(paymentId)
@@ -180,10 +201,17 @@ public class PaymentService {
         payload.put("couponCode", coupon.getCode());
         payload.put("discountApplied", discount);
         eventPublisher.notifyObservers("COUPON_APPLIED", payload);
+
+        invalidatePaymentCaches(paymentId);
+        cacheInvalidator.evictPattern("payment-service::coupon::" + couponId);
+        cacheInvalidator.evictPattern("payment-service::payment-coupon::*");
+
+        // j. Re-fetch payment to get fresh coupon list and return
         Payment updated = paymentRepository.findById(paymentId).get();
         return toDTO(updated);
     }
 
+    // Helper 1
     private PaymentDetailsDTO toDTO(Payment payment) {
         double totalDiscount = payment.getPaymentCoupons()
                 .stream()
@@ -213,8 +241,13 @@ public class PaymentService {
         );
     }
 
-    public UserPaymentSummaryDTO getUserPaymentSummary(Long userId) {
-        if (paymentRepository.countUsersById(userId) == 0) {
+
+
+    //S5-F3
+    @Cacheable(value = "S5-F3", key = "#userId")
+    public UserPaymentSummaryDTO getUserPaymentSummary(Long userId){
+
+        if (paymentRepository.countUsersById(userId) ==0){
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
         List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
@@ -232,6 +265,7 @@ public class PaymentService {
         return new UserPaymentSummaryDTO(userId, totalPayment, totalAmount, methodBreakdown);
     }
 
+    //S5-F2
     @Transactional
     public Payment processRefund(Long id, String reason) {
         Payment payment = paymentRepository.findById(id)
@@ -257,9 +291,20 @@ public class PaymentService {
     }
 
     public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
+
+        Payment saved = paymentRepository.save(payment);
+        invalidatePaymentCaches(id);   // S5-F2 is a write
+        return saved;
+    }
+
+    //S5-F1
+    @Cacheable(value = "S5-F1", key = "#status + ':' + #start + ':' + #end")
+    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end){
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
 
+
+    //S5-F7
     @Transactional
     public Payment retryPayment(Long id) {
         Payment payment = getPaymentById(id);
@@ -287,9 +332,14 @@ public class PaymentService {
         payload.put("amount", saved.getAmount());
         payload.put("retryAttempt", currentRetryAttempt + 1);
         eventPublisher.notifyObservers("RETRY_ATTEMPTED", payload);
+
+        Payment saved = paymentRepository.save(payment);
+        invalidatePaymentCaches(id);   // S5-F7 is a write
         return saved;
     }
 
+    //S5-F8
+    @Cacheable(value = "S5-F8", key = "#paymentId")
     @Transactional(readOnly = true)
     public PaymentDetailsDTO getPaymentDetails(Long paymentId) {
         Payment payment = paymentRepository.findByIdWithCoupons(paymentId)
@@ -394,6 +444,9 @@ public class PaymentService {
         payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
         payload.put("amount", saved.getAmount());
         eventPublisher.notifyObservers("COMPLETED", payload);
+
+        invalidatePaymentCaches(saved.getId());
+
         return new PaymentDetailsDTO(
                 saved.getId(),
                 saved.getRideId(),
@@ -406,6 +459,41 @@ public class PaymentService {
                 0.0,
                 saved.getAmount()
         );
+    }
+
+
+
+    // Helpers General
+
+
+
+    /**
+     * Called by every write that mutates a Payment entity.
+     *
+     * Invalidates per §4.4.4:
+     *  - Entity detail cache:          payment-service::payment::{id}
+     *  - S5-F1  (search results)       payment-service::S5-F1::*
+     *  - S5-F3  (user summary)         payment-service::S5-F3::*
+     *  - S5-F6  (revenue report)       payment-service::S5-F6::*
+     *  - S5-F8  (payment details DTO)  payment-service::S5-F8::{id}
+     *  - S5-F9  (top coupons report)   payment-service::S5-F9::*
+     *  - S5-F10 (analytics dashboard)  payment-service::S5-F10::*   (M2 rule)
+     *  - S5-F11 (analytics dashboard)  payment-service::S5-F11::*   (M2 rule)
+     */
+    private void invalidatePaymentCaches(Long id) {
+        // Entity detail
+        cacheInvalidator.evictPattern("payment-service::payment::" + id);
+
+        // Feature caches whose output includes Payment data
+        cacheInvalidator.evictPattern("payment-service::S5-F1::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F3::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F6::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F8::" + id);
+        cacheInvalidator.evictPattern("payment-service::S5-F9::*");
+
+        // M2 analytics caches (§4.4.4 — any payment mutation invalidates these)
+        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
     }
 
     @RestControllerAdvice
