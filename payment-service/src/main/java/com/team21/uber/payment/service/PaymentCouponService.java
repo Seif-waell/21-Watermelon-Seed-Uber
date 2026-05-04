@@ -17,8 +17,9 @@ public class PaymentCouponService {
     private final PaymentCouponRepository repo;
     private final CacheInvalidator cacheInvalidator;
 
-    public PaymentCouponService(PaymentCouponRepository repo, CacheInvalidator cacheInvalidator) { this.repo = repo;
-        this.cacheInvalidator = cacheInvalidator;}
+
+    public PaymentCouponService(PaymentCouponRepository repo, CacheInvalidator cacheInvalidator) { this.repo = repo; this.cacheInvalidator=cacheInvalidator;
+   }
 
     public PaymentCoupon create(PaymentCoupon pc) { return repo.save(pc); }
 
@@ -30,11 +31,25 @@ public class PaymentCouponService {
 
     public List<PaymentCoupon> getAll() { return repo.findAll(); }
 
-    @CacheEvict(value = "payment-coupon", key = "#id")
+
     public void delete(Long id) {
         PaymentCoupon pc = getById(id);
         repo.deleteById(id);
-        cacheInvalidator.evictPattern("payment-service::payment::" + pc.getPayment().getId());
-        cacheInvalidator.evictPattern("payment-service::S5-F8::"   + pc.getPayment().getId());
-        cacheInvalidator.evictPattern("payment-service::S5-F9::*");}
+        invalidatePaymentCouponCaches(id);
+   }
+
+    /**
+     * Invalidates per §4.4.4 (DELETE /api/payment-coupons/{id}):
+     *  - Entity detail:   payment-service::payment-coupon::{id}
+     *  - S5-F8 details:   payment-service::S5-F8::*  (coupon list on payment may change)
+     *  - S5-F9 top used:  payment-service::S5-F9::*
+     *  - S5-F10/F11 analytics (M2 rule)
+     */
+    private void invalidatePaymentCouponCaches(Long id) {
+        cacheInvalidator.evictPattern("payment-service::payment-coupon::" + id);
+        cacheInvalidator.evictPattern("payment-service::S5-F8::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F9::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
+    }
 }
