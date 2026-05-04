@@ -39,7 +39,8 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        return Long.valueOf(parse(token).getSubject());
+        Number uid = (Number) parse(token).get("uid");
+        return uid.longValue();
     }
 
     public String extractRole(String token) {
