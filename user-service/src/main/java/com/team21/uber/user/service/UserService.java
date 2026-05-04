@@ -934,14 +934,14 @@ import com.team21.uber.user.repository.*;
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+
+
+import java.util.Map;
 
 @Service
 public class UserService {
@@ -962,10 +962,7 @@ public class UserService {
         this.eventPublisher = eventPublisher;
     }
 
-    // =========================
-    // S1-F1 SEARCH (CACHED)
-    // =========================
-    @Cacheable(value = "S1-F1", key = "T(java.util.Objects).hash(#name, #email, #role)")
+    //S1-F1
     public List<User> searchUsers(String name, String email, Role role) {
         if (name == null || name.trim().isEmpty()) name = null;
         if (email == null || email.trim().isEmpty()) email = null;
@@ -1012,10 +1009,6 @@ public class UserService {
     public List<User> getAllUsers() {
         return userRepository.findAll();
     }
-
-    // =========================
-    // UPDATE USER (FULL INVALIDATION FIX)
-    // =========================
     public User updateUser(Long id, User updated) {
 
         User user = getUserById(id);
@@ -1079,44 +1072,61 @@ public class UserService {
 
         List<SavedAddressDTO> addresses = user.getSavedAddresses()
                 .stream()
-                .map(a -> new SavedAddressDTO(
-                        a.getId(),
-                        a.getLabel(),
-                        a.getAddress(),
-                        a.getLatitude(),
-                        a.getLongitude(),
-                        a.getIsDefault(),
-                        a.getMetadata()
-                ))
-                .toList();
+                .map(addr -> SavedAddressDTO.builder()
+                        .id(addr.getId())
+                        .label(addr.getLabel())
+                        .address(addr.getAddress())
+                        .latitude(addr.getLatitude())
+                        .longitude(addr.getLongitude())
+                        .isDefault(addr.getIsDefault())
+                        .metadata(addr.getMetadata())
+                        .build()
+                )
+                .collect(Collectors.toList());
 
-        return new UserProfileDTO(
-                user.getId(),
-                user.getName(),
-                user.getEmail(),
-                user.getPhone(),
-                user.getPreferences(),
-                addresses,
-                addresses.size()
-        );
+        return UserProfileDTO.builder()
+                .userId(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .preferences(user.getPreferences())
+                .savedAddresses(addressDTOs)
+                .totalAddresses(addressDTOs.size())
+                .build();
+
     }
-
-    // =========================
-    // S1-F5 FILTER
-    // =========================
-    @Cacheable(value = "S1-F5", key = "T(java.util.Objects).hash(#key, #value)")
-    public List<User> filterUsersByPref(String key, Object value) {
+    //S1-F4
+    @Transactional
+    public User deactivateUser(Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "User not found"
+                ));
 
         return userRepository.findAll().stream()
                 .filter(u -> u.getPreferences() != null
                         && value.equals(u.getPreferences().get(key)))
                 .toList();
     }
+    //S1-F5
+    public List<User> filterUsersByPref(String key, Object value){
+        if(key==null || value == null || key.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Key or value is blank");
 
-    // =========================
-    // S1-F9 LANGUAGE + MIN RIDES
-    // =========================
-    @Cacheable(value = "S1-F9", key = "T(java.util.Objects).hash(#lang, #minRides)")
+        List<User> allUsers = userRepository.findAll();
+        List<User> filtered= allUsers.stream().filter((user) -> {
+            Map<String, Object> prefs = user.getPreferences();
+
+            if (prefs == null || !prefs.containsKey(key)) {
+                return false;
+            }
+            Object userValue = prefs.get(key);
+            return userValue.toString().equals(value.toString());
+        }).toList();
+
+        return filtered;
+    }
+    //S1-F9
     public List<User> getUsersByLanguageAndMinRides(String lang, Integer minRides) {
 
         if (minRides == null) minRides = 0;
@@ -1124,10 +1134,7 @@ public class UserService {
         return userRepository.findUsersByLanguageAndMinCompletedRides(lang, minRides);
     }
 
-    // =========================
-    // S1-F3 RIDE SUMMARY
-    // =========================
-    @Cacheable(value = "S1-F3", key = "#userId")
+    //S1-F3
     public UserRideSummaryDTO getUserRideSummary(Long userId) {
 
         User user = userRepository.findById(userId)
@@ -1135,22 +1142,35 @@ public class UserService {
 
         List<Object[]> result = userRepository.getRideSummaryByUserId(userId);
 
-        if (result.isEmpty()) {
-            return new UserRideSummaryDTO(userId, user.getName(), 0, 0, 0, 0.0, 0.0);
-        }
+        if (results == null || results.isEmpty()) {
+            return UserRideSummaryDTO.builder()
+                    .userId(user.getId())
+                    .name(user.getName())
+                    .totalRides(0)
+                    .completedRides(0)
+                    .cancelledRides(0)
+                    .totalSpent(0.0)
+                    .averageFare(0.0)
+                    .build();        }
 
         Object[] r = result.get(0);
 
-        return new UserRideSummaryDTO(
-                ((Number) r[0]).longValue(),
-                (String) r[1],
-                ((Number) r[2]).intValue(),
-                ((Number) r[3]).intValue(),
-                ((Number) r[4]).intValue(),
-                ((Number) r[5]).doubleValue(),
-                ((Number) r[6]).doubleValue()
-        );
-    }
+        return UserRideSummaryDTO.builder()
+                .userId(((Number) result[0]).longValue())
+                .name((String) result[1])
+                .totalRides(((Number) result[2]).intValue())
+                .completedRides(((Number) result[3]).intValue())
+                .cancelledRides(((Number) result[4]).intValue())
+                .totalSpent(((Number) result[5]).doubleValue())
+                .averageFare(((Number) result[6]).doubleValue())
+                .build();}
+    //S1-F6
+    public List<TopRiderDTO> getTopRiders(LocalDateTime startDate, LocalDateTime endDate, int limit) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "startDate must not be after endDate");
+        }
 
     // =========================
     // S1-F6 TOP RIDERS
@@ -1158,22 +1178,20 @@ public class UserService {
     @Cacheable(value = "S1-F6", key = "T(java.util.Objects).hash(#startDate, #endDate, #limit)")
     public List<TopRiderDTO> getTopRiders(LocalDateTime start, LocalDateTime end, int limit) {
 
-        return userRepository.findTopRidersBySpending(start, end, limit)
+        return userRepository.findTopRidersBySpending(startDate, endDate, limit)
                 .stream()
-                .map(r -> new TopRiderDTO(
-                        ((Number) r[0]).longValue(),
-                        (String) r[1],
-                        ((Number) r[2]).doubleValue(),
-                        ((Number) r[3]).longValue()
-                ))
-                .toList();
+                .map(row -> TopRiderDTO.builder()
+                        .userId(((Number) row[0]).longValue())
+                        .name((String) row[1])
+                        .totalSpent(((Number) row[2]).doubleValue())
+                        .rideCount(((Number) row[3]).longValue())
+                        .build()
+                )
+                .collect(Collectors.toList());
     }
-
-    // =========================
-    // ADDRESS DEFAULT
-    // =========================
-    public User setDefaultSavedAddress(Long userId, Long addressId) {
-
+    //S1-F7
+    @Transactional
+    public User setDefaultSavedAddress(Long userId, Long addressId){
         SavedAddress address = savedAddressRepository.findById(addressId)
                 .orElseThrow(() -> new RuntimeException("Address not found"));
 
@@ -1193,12 +1211,8 @@ public class UserService {
 
         return user;
     }
-
-    // =========================
-    // UPDATE PREFS
-    // =========================
-    public User updateUserPrefs(Long id, Map<String, Object> newPrefs) {
-
+    //S1-F2
+    public User updateUserPrefs(Long id, Map<String, Object> newPrefs){
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
