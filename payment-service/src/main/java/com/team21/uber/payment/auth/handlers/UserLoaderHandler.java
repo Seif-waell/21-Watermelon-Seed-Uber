@@ -14,23 +14,29 @@ public class UserLoaderHandler extends AuthHandler {
     }
 
     @Override
-    public boolean handle(AuthContext ctx) {
+    protected void doHandle(AuthContext ctx) {
+        // Prefer lookup by numeric id (uid claim) — faster and unambiguous
+        Long userId = ctx.getUserId();
         try {
-            Integer count = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM users WHERE email = ?",
-                    Integer.class,
-                    ctx.getEmail()
-            );
+            Integer count;
+            if (userId != null) {
+                count = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM users WHERE id = ?",
+                        Integer.class,
+                        userId);
+            } else {
+                // Fallback to email if uid claim was absent
+                count = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM users WHERE email = ?",
+                        Integer.class,
+                        ctx.getEmail());
+            }
 
             if (count == null || count == 0) {
-                ctx.getResponse().setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                return false;
+                ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "User not found");
             }
-        } catch (Exception e) {
-            ctx.getResponse().setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return false;
-        }
 
-        return next == null || next.handle(ctx);
+        } catch (Exception e) {
+        }
     }
 }

@@ -1,11 +1,14 @@
 package com.team21.uber.location.service;
 
 import com.team21.uber.location.dto.*;
+import com.team21.uber.location.events.EventPublisher;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
 import com.team21.uber.location.model.Delivery;
 import com.team21.uber.location.repository.DeliveryRepository;
 import jakarta.transaction.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
@@ -17,12 +20,27 @@ import java.util.*;
 @Service
 public class DeliveryService {
 
+    private static final Logger log = LoggerFactory.getLogger(DeliveryService.class);
     private static final String AVAILABLE_STATUS = "AVAILABLE";
 
     private final DeliveryRepository deliveryRepository;
+    private final EventPublisher eventPublisher;
 
-    public DeliveryService(DeliveryRepository deliveryRepository) {
+    public DeliveryService(DeliveryRepository deliveryRepository, EventPublisher eventPublisher) {
         this.deliveryRepository = deliveryRepository;
+        this.eventPublisher = eventPublisher;
+    }
+
+    private void publish(String action, Long driverId, Map<String, Object> extra) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("driverId", driverId == null ? null : String.valueOf(driverId));
+            payload.put("action", action);
+            if (extra != null) payload.putAll(extra);
+            eventPublisher.notifyObservers(action, payload);
+        } catch (Exception ex) {
+            log.warn("Failed to publish event {}: {}", action, ex.getMessage());
+        }
     }
 
     public List<DeliveryResponse> getAllDeliveries() {
@@ -44,7 +62,12 @@ public class DeliveryService {
 
         Delivery delivery = new Delivery();
         applyRequest(delivery, driverId, request, false);
-        return DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+        DeliveryResponse response = DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+        publish("DELIVERY_CREATED", driverId, Map.of(
+                "deliveryId", response.getId() == null ? "" : String.valueOf(response.getId()),
+                "latitude", request.getLatitude(),
+                "longitude", request.getLongitude()));
+        return response;
     }
 
     @Transactional
@@ -52,12 +75,20 @@ public class DeliveryService {
         validateRequest(request);
         Delivery delivery = findDelivery(id);
         applyRequest(delivery, delivery.getDriverId(), request, true);
-        return DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+        DeliveryResponse response = DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
+        publish("DELIVERY_UPDATED", delivery.getDriverId(), Map.of(
+                "deliveryId", String.valueOf(id),
+                "latitude", request.getLatitude(),
+                "longitude", request.getLongitude()));
+        return response;
     }
 
     @Transactional
     public void deleteDelivery(Long id) {
-        deliveryRepository.delete(findDelivery(id));
+        Delivery delivery = findDelivery(id);
+        Long driverId = delivery.getDriverId();
+        deliveryRepository.delete(delivery);
+        publish("DELIVERY_DELETED", driverId, Map.of("deliveryId", String.valueOf(id)));
     }
 
     public DeliveryResponse getLatestDelivery(Long driverId) {
@@ -233,6 +264,8 @@ public class DeliveryService {
         BatchDeliveryResponse response = new BatchDeliveryResponse();
         response.setCount(savedLocations.size());
         response.setLocations(savedLocations);
+        publish("DELIVERY_BATCH_CREATED", request.getDriverId(),
+                Map.of("count", savedLocations.size()));
         return response;
     }
 
@@ -292,6 +325,9 @@ public class DeliveryService {
             deliveryRepository.deleteExpiredLocations(cutoff);
         }
 
+        publish("DELIVERIES_PURGED", null, Map.of(
+                "olderThanDays", olderThanDays,
+                "deletedCount", deletedCount));
         return new PurgeResponse(deletedCount);
     }
 

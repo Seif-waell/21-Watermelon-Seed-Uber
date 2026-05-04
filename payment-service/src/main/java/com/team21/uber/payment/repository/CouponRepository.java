@@ -1,6 +1,6 @@
 package com.team21.uber.payment.repository;
 
-import com.team21.uber.payment.dto.CouponUsageDTO;
+import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.model.Coupon;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;

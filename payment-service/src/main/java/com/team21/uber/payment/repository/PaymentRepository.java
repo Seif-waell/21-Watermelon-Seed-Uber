@@ -1,5 +1,6 @@
 package com.team21.uber.payment.repository;
 
+
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -77,6 +78,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     int processPaymentNative(@Param("rideId") Long rideId,
                              @Param("method") String method,
                              @Param("transactionDetails") String transactionDetails);
+    @Query(value = "SELECT metadata::text FROM rides WHERE id = :rideId", nativeQuery = true)
+    String findRideMetadataById(@Param("rideId") Long rideId);
 
     @Query(value = "SELECT metadata::text FROM rides WHERE id = :rideId", nativeQuery = true)
     String findRideMetadataById(@Param("rideId") Long rideId);

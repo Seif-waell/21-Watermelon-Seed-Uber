@@ -4,24 +4,25 @@ import com.team21.uber.payment.auth.AuthContext;
 import com.team21.uber.payment.auth.AuthHandler;
 import jakarta.servlet.http.HttpServletResponse;
 
+
 public class TokenExtractionHandler extends AuthHandler {
 
     @Override
-    public boolean handle(AuthContext ctx) {
-        String authHeader = ctx.getRequest().getHeader("Authorization");
+    protected void doHandle(AuthContext ctx) {
+        String header = ctx.getRequest().getHeader("Authorization");
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            ctx.getResponse().setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return false;
+        if (header == null || !header.startsWith("Bearer ")) {
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED,
+                    "Missing or malformed Authorization header");
+            return;
         }
 
-        String token = authHeader.substring(7).trim();
+        String token = header.substring(7).trim();
         if (token.isBlank()) {
-            ctx.getResponse().setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            return false;
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Empty bearer token");
+            return;
         }
 
         ctx.setToken(token);
-        return next == null || next.handle(ctx);
     }
 }

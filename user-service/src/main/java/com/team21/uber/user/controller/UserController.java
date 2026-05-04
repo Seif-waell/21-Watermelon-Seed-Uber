@@ -1,9 +1,11 @@
 package com.team21.uber.user.controller;
 
+import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -156,6 +158,21 @@ public class UserController {
             @RequestBody Map<String, Object> newPrefs){
 
         return userService.updateUserPrefs(id, newPrefs);
+    }
+
+    @PutMapping("/{id}/role")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<User> updateRole(@PathVariable Long id,
+                                           @RequestBody UpdateRoleRequest req){
+        System.out.println("🔥 ROLE ENDPOINT HIT");
+        User saved = userService.updateRole(id, req);
+        return ResponseEntity.ok(saved);
+    }
+    @PutMapping("/{id}/role-test")
+    public String testRole() {
+        System.out.println("🔥 ROLE Test ENDPOINT HIT");
+
+        return "ROLE WORKS";
     }
 }
 

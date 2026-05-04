@@ -1,6 +1,5 @@
 package com.team21.uber.user.dto;
 
-
 public class TopRiderDTO {
 
     private Long userId;
@@ -8,24 +7,60 @@ public class TopRiderDTO {
     private Double totalSpent;
     private Long rideCount;
 
-    // Constructor — needed to build the DTO manually from query results
-    public TopRiderDTO(Long userId, String name, Double totalSpent, Long rideCount) {
-        this.userId = userId;
-        this.name = name;
-        this.totalSpent = totalSpent;
-        this.rideCount = rideCount;
+    private TopRiderDTO() {}
+
+    // Getters
+    public Long getUserId() { return userId; }
+    public String getName() { return name; }
+    public Double getTotalSpent() { return totalSpent; }
+    public Long getRideCount() { return rideCount; }
+
+    // Setters
+    public void setUserId(Long userId) { this.userId = userId; }
+    public void setName(String name) { this.name = name; }
+    public void setTotalSpent(Double totalSpent) { this.totalSpent = totalSpent; }
+    public void setRideCount(Long rideCount) { this.rideCount = rideCount; }
+
+    // Builder
+    public static Builder builder() {
+        return new Builder();
     }
 
-    // Getters and Setters
-    public Long getUserId() { return userId; }
-    public void setUserId(Long userId) { this.userId = userId; }
+    public static class Builder {
+        private Long userId;
+        private String name;
+        private Double totalSpent;
+        private Long rideCount;
 
-    public String getName() { return name; }
-    public void setName(String name) { this.name = name; }
+        private Builder() {}
 
-    public Double getTotalSpent() { return totalSpent; }
-    public void setTotalSpent(Double totalSpent) { this.totalSpent = totalSpent; }
+        public Builder userId(Long userId) {
+            this.userId = userId;
+            return this;
+        }
 
-    public Long getRideCount() { return rideCount; }
-    public void setRideCount(Long rideCount) { this.rideCount = rideCount; }
+        public Builder name(String name) {
+            this.name = name;
+            return this;
+        }
+
+        public Builder totalSpent(Double totalSpent) {
+            this.totalSpent = totalSpent;
+            return this;
+        }
+
+        public Builder rideCount(Long rideCount) {
+            this.rideCount = rideCount;
+            return this;
+        }
+
+        public TopRiderDTO build() {
+            TopRiderDTO dto = new TopRiderDTO();
+            dto.userId = this.userId;
+            dto.name = this.name;
+            dto.totalSpent = this.totalSpent;
+            dto.rideCount = this.rideCount;
+            return dto;
+        }
+    }
 }
