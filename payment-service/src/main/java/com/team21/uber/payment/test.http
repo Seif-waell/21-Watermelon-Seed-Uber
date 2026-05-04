@@ -263,13 +263,13 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJyaWRlckBleGFtcGxlLmNvbSIsI
 ###
 
 ### Malformed token - expect 401
-GET http://localhost:8080/api/payments
+GET http://localhost:8085/api/payments
 Authorization: Bearer abc
 
 ###
 
 ### Wrong format (no Bearer prefix) - expect 401
-GET http://localhost:8080/api/payments
+GET http://localhost:8085/api/payments
 Authorization: invalid.token.here
 
 ###############################################
@@ -278,7 +278,7 @@ Authorization: invalid.token.here
 ###############################################
 
 ### Health check - expect 200 (public endpoint)
-GET http://localhost:8080/api/payments/health
+GET http://localhost:8085/api/payments/health
 
 ###############################################
 # STEP 5: Valid token tests
