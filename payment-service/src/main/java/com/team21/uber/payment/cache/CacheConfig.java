@@ -77,7 +77,12 @@ public class CacheConfig {
                         // GET /api/payments/coupons/top-used?limit=
                         // Key pattern: payment-service::S5-F9::{limit}
                         // F9 = combined → 10 min TTL
-                        Map.entry("S5-F9", base.entryTtl(Duration.ofMinutes(10)))
+                        Map.entry("S5-F9", base.entryTtl(Duration.ofMinutes(10))),
+
+                        // ─── S5-F10  Fare revenue by vehicle type (10 min) ───────────────────
+                        // GET /api/payments/analytics/vehicle-type?startDate=&endDate=
+                        // Key pattern: payment-service::S5-F10::{startDate}:{endDate}
+                        Map.entry("S5-F10", base.entryTtl(Duration.ofMinutes(10)))
 
                 ))
                 .build();

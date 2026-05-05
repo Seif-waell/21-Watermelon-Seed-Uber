@@ -80,4 +80,34 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                              @Param("transactionDetails") String transactionDetails);
     @Query(value = "SELECT metadata::text FROM rides WHERE id = :rideId", nativeQuery = true)
     String findRideMetadataById(@Param("rideId") Long rideId);
+
+    @Query(value = """
+SELECT
+    d.vehicle_details ->> 'vehicleType'                              AS vehicleType,
+    SUM(
+        CASE
+            WHEN jsonb_exists(p.transaction_details, 'surgeFee')
+                THEN (p.transaction_details ->> 'surgeFee')::numeric
+            ELSE p.amount * 0.15
+        END
+    )                                                                AS surgeFeeRevenue,
+    SUM(p.amount) - SUM(
+        CASE
+            WHEN jsonb_exists(p.transaction_details, 'surgeFee')
+                THEN (p.transaction_details ->> 'surgeFee')::numeric
+            ELSE p.amount * 0.15
+        END
+    )                                                                AS baseFareRevenue,
+    SUM(p.amount)                                                    AS totalRevenue,
+    COUNT(DISTINCT p.ride_id)                                        AS rideCount
+FROM  payments  p
+JOIN  rides     r ON r.id       = p.ride_id
+JOIN  drivers   d ON d.id       = r.driver_id
+WHERE r.requested_at BETWEEN :start AND :end
+  AND p.status = 'COMPLETED'
+GROUP BY d.vehicle_details ->> 'vehicleType'
+""", nativeQuery = true)
+    List<Object[]> findFareRevenueByVehicleType(
+            @Param("start") LocalDateTime start,
+            @Param("end")   LocalDateTime end);
 }
