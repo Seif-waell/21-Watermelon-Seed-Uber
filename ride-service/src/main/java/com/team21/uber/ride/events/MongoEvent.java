@@ -1,4 +1,4 @@
-package com.team21.uber.ride.model;
+package com.team21.uber.ride.events;
 
 import java.time.LocalDateTime;
 import java.util.Map;

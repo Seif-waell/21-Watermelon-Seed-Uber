@@ -1,4 +1,4 @@
-package com.team21.uber.ride.model;
+package com.team21.uber.ride.events;
 
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;

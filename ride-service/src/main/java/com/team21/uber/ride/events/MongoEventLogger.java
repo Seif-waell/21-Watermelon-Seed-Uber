@@ -1,7 +1,5 @@
 package com.team21.uber.ride.events;
 
-import com.team21.uber.ride.model.RideEvent;
-import com.team21.uber.ride.repository.RideEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
