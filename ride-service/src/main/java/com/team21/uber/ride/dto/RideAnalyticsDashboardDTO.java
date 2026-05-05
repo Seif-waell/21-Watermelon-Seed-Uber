@@ -1,4 +1,5 @@
 package com.team21.uber.ride.dto;
+
 import java.util.Map;
 
 public class RideAnalyticsDashboardDTO {
@@ -9,48 +10,21 @@ public class RideAnalyticsDashboardDTO {
     private double completionRate;
     private Map<String, Long> ridesByStatus;
 
-    private RideAnalyticsDashboardDTO() {}
+    public RideAnalyticsDashboardDTO(long totalRides,
+                                     double totalRevenue,
+                                     double averageRideFare,
+                                     double completionRate,
+                                     Map<String, Long> ridesByStatus) {
+        this.totalRides = totalRides;
+        this.totalRevenue = totalRevenue;
+        this.averageRideFare = averageRideFare;
+        this.completionRate = completionRate;
+        this.ridesByStatus = ridesByStatus;
+    }
 
     public long getTotalRides() { return totalRides; }
     public double getTotalRevenue() { return totalRevenue; }
     public double getAverageRideFare() { return averageRideFare; }
     public double getCompletionRate() { return completionRate; }
     public Map<String, Long> getRidesByStatus() { return ridesByStatus; }
-
-    public static Builder builder() {
-        return new Builder();
-    }
-
-    public static class Builder {
-        private final RideAnalyticsDashboardDTO dto = new RideAnalyticsDashboardDTO();
-
-        public Builder totalRides(long totalRides) {
-            dto.totalRides = totalRides;
-            return this;
-        }
-
-        public Builder totalRevenue(double totalRevenue) {
-            dto.totalRevenue = totalRevenue;
-            return this;
-        }
-
-        public Builder averageRideFare(double averageRideFare) {
-            dto.averageRideFare = averageRideFare;
-            return this;
-        }
-
-        public Builder completionRate(double completionRate) {
-            dto.completionRate = completionRate;
-            return this;
-        }
-
-        public Builder ridesByStatus(Map<String, Long> ridesByStatus) {
-            dto.ridesByStatus = ridesByStatus;
-            return this;
-        }
-
-        public RideAnalyticsDashboardDTO build() {
-            return dto;
-        }
-    }
 }

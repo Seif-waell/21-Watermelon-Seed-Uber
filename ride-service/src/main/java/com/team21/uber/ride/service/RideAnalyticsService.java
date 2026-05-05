@@ -1,0 +1,85 @@
+package com.team21.uber.ride.service;
+
+import com.team21.uber.ride.dto.RideAnalyticsDashboardDTO;
+import com.team21.uber.ride.events.RideEventLogger;
+import com.team21.uber.ride.events.RideAnalyticsRepository;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+import com.team21.uber.ride.dto.JsonUtil;
+
+import java.time.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+
+
+@Service
+public class RideAnalyticsService {
+
+    private final RideAnalyticsRepository repo;
+    private final StringRedisTemplate redis;
+    private final RideEventLogger eventLogger;
+
+    public RideAnalyticsService(RideAnalyticsRepository repo,
+                                StringRedisTemplate redis,
+                                RideEventLogger eventLogger) {
+        this.repo = repo;
+        this.redis = redis;
+        this.eventLogger = eventLogger;
+    }
+
+    public RideAnalyticsDashboardDTO getDashboard(LocalDate startDate, LocalDate endDate) {
+
+        if (startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException("startDate cannot be after endDate");
+        }
+
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end = endDate.atTime(LocalTime.MAX);
+
+        String cacheKey = "dashboard:" + startDate + ":" + endDate;
+
+        eventLogger.logAnalyticsViewed(startDate, endDate);
+
+        // ✅ FIX: read as JSON string
+        String cachedJson = redis.opsForValue().get(cacheKey);
+
+        if (cachedJson != null) {
+            return JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
+        }
+
+        long totalRides = repo.countTotalRides(start, end);
+        long completedRides = repo.countCompletedRides(start, end);
+        double totalRevenue = repo.sumRevenue(start, end);
+
+        double avgFare = completedRides > 0 ? totalRevenue / completedRides : 0.0;
+        double completionRate = totalRides > 0 ? (double) completedRides / totalRides : 0.0;
+
+        Map<String, Long> statusMap = new HashMap<>();
+        repo.countByStatus(start, end).forEach(row ->
+                statusMap.put(
+                        (String) row.get("status"),
+                        ((Number) row.get("count")).longValue()
+                )
+        );
+
+        RideAnalyticsDashboardDTO dto = new RideAnalyticsDashboardDTO(
+                totalRides,
+                totalRevenue,
+                avgFare,
+                completionRate,
+                statusMap
+        );
+
+        // ✅ FIX: store as JSON
+        redis.opsForValue().set(
+                cacheKey,
+                JsonUtil.toJson(dto),
+                10,
+                TimeUnit.MINUTES
+        );
+
+        return dto;
+    }
+}

@@ -1,4 +1,6 @@
 spring:
+  cache:
+    type: redis
   application:
     name: ride-service
   datasource:
