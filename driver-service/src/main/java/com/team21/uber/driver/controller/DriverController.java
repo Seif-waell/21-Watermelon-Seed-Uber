@@ -28,6 +28,11 @@ public class DriverController {
         this.driverService = driverService;
     }
 
+    @GetMapping("/health")
+    public ResponseEntity<String> health() {
+        return ResponseEntity.ok("OK");
+    }
+
     // ── CRUD ─────────────────────────────────────────────────────
 
     @PostMapping
@@ -205,4 +210,7 @@ public class DriverController {
             @RequestParam DriverStatus status) {
         return ResponseEntity.ok(driverService.updateDriverStatus(driverId, status));
     }
+
+
+
 }
