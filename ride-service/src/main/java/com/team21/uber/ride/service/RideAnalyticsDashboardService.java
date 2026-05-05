@@ -4,7 +4,7 @@ import com.team21.uber.ride.dto.RideAnalyticsDashboardDTO;
 import com.team21.uber.ride.events.EntityObserver;
 import com.team21.uber.ride.events.MongoEventLogger;
 import com.team21.uber.ride.repository.RideAnalyticsDashboardRepository;
-import com.team21.uber.ride.repository.RideEventRepository;
+import com.team21.uber.ride.events.RideEventRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 

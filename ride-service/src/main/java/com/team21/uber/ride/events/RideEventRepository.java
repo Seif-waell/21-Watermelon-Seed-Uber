@@ -1,6 +1,5 @@
-package com.team21.uber.ride.repository;
+package com.team21.uber.ride.events;
 
-import com.team21.uber.ride.model.RideEvent;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
