@@ -16,11 +16,23 @@ public class SignatureValidationHandler extends AuthHandler {
     protected void doHandle(AuthContext ctx) {
         try {
             var claims = jwtService.parse(ctx.getToken());
+
             ctx.setUserId(((Number) claims.get("uid")).longValue());
             ctx.setEmail(claims.getSubject());
             ctx.setRole((String) claims.get("role"));
+
+        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Token expired");
+
+        } catch (io.jsonwebtoken.security.SignatureException e) {
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid signature");
+
+        } catch (io.jsonwebtoken.JwtException e) {
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid token");
+
         } catch (Exception e) {
-            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid or expired token");
+            e.printStackTrace(); //
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Token processing error");
         }
     }
 }
