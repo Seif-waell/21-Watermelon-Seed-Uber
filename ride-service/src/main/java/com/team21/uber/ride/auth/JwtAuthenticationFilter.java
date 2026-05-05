@@ -41,29 +41,34 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || authHeader.isBlank()) {
-            response.setStatus(401);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"Missing token\"}");
-            return;
-        }
+
         AuthContext ctx = new AuthContext(request);
+
         AuthHandler head = new TokenExtractionHandler();
         head.setNext(new SignatureValidationHandler(jwtService))
-            .setNext(new UserLoaderHandler(jdbc))
-            .setNext(new RoleAuthorizationHandler());
+                .setNext(new UserLoaderHandler(jdbc))
+                .setNext(new RoleAuthorizationHandler());
+
         head.handle(ctx);
+
         if (ctx.hasError()) {
-            response.setStatus(ctx.getErrorStatus());
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
+            if (!response.isCommitted()) {
+                response.setStatus(ctx.getErrorStatus());
+                response.setContentType("application/json");
+                response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
+                response.getWriter().flush();
+            }
             return;
         }
+
+        String role = ctx.getRole() == null ? "RIDER" : ctx.getRole();
+
         var auth = new UsernamePasswordAuthenticationToken(
                 ctx.getUserId(), null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + (ctx.getRole() == null ? "RIDER" : ctx.getRole()))));
+                List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+
         SecurityContextHolder.getContext().setAuthentication(auth);
+
         filterChain.doFilter(request, response);
     }
 }
