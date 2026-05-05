@@ -153,6 +153,12 @@ public class PaymentController {
         LocalDate end = LocalDate.parse(endDate);
         return ResponseEntity.ok(
                 paymentMethodBreakdownService.getMethodBreakdown(start, end));
+    @PostMapping("/{id}/refund-surge-adjusted")
+    public ResponseEntity<RefundResponseDTO> refundSurgeAdjusted(
+            @PathVariable Long id,
+            @RequestBody RefundRequestDTO request) {
+        RefundResponseDTO response = paymentService.refundSurgeAdjusted(id, request);
+        return ResponseEntity.ok(response);
     }
 
 }
