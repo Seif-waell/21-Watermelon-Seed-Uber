@@ -7,6 +7,7 @@ import com.team21.uber.driver.service.DriverService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import com.team21.uber.driver.dto.DriverDashboardDTO;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -94,6 +95,14 @@ public class DriverController {
             @PathVariable Long id) {
         return ResponseEntity.ok(driverService.indexDriver(id, "explicit"));
     }
+    // ── S2-F12: Driver Performance Dashboard ─────────────────────
+    @GetMapping("/{id}/dashboard")
+    public ResponseEntity<DriverDashboardDTO> getDriverDashboard(@PathVariable Long id) {
+            // ALWAYS log (even cache hits)
+            driverService.publish("DASHBOARD_VIEWED", id, Map.of());
+        return ResponseEntity.ok(driverService.getDriverDashboard(id));
+    }
+
 
     // ── S2-F2: Update Vehicle Details ────────────────────────────
 
