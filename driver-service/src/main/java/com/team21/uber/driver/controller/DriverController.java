@@ -1,11 +1,6 @@
 package com.team21.uber.driver.controller;
 
-import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
-import com.team21.uber.driver.dto.DriverEarningsDTO;
-import com.team21.uber.driver.dto.DriverExpiredDocument;
-import com.team21.uber.driver.dto.DriverRatingRequest;
-import com.team21.uber.driver.dto.DriverSearchResultDTO;
-import com.team21.uber.driver.dto.TopDriverDTO;
+import com.team21.uber.driver.dto.*;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import com.team21.uber.driver.service.DriverService;
@@ -64,6 +59,14 @@ public class DriverController {
             @RequestParam(required = false) Double minRating,
             @RequestParam(required = false) Double maxRating) {
         return ResponseEntity.ok(driverService.searchDrivers(status, minRating, maxRating));
+    }
+
+    // ── S2-F12: Driver Performance Dashboard ─────────────────────
+    @GetMapping("/{id}/dashboard")
+    public ResponseEntity<DriverDashboardDTO> getDriverDashboard(@PathVariable Long id) {
+        // ALWAYS log (even cache hits)
+        driverService.publish("DASHBOARD_VIEWED", id, Map.of());
+        return ResponseEntity.ok(driverService.getDriverDashboard(id));
     }
 
     // ── S2-F10: Full-Text Driver Search (Elasticsearch) ──────────

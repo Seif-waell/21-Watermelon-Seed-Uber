@@ -58,6 +58,15 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     """, nativeQuery = true)
     String getUserRole(@Param("userId") Long userId);
 
+    //S2-F12: Driver Performance Dashboard
+    @Query(value = """
+        SELECT COUNT(r.id), COALESCE(SUM(p.amount), 0), COALESCE(AVG(p.amount), 0)
+        FROM rides r
+        LEFT JOIN payments p ON p.ride_id = r.id
+        WHERE r.driver_id = :driverId AND r.status = 'COMPLETED'
+        """, nativeQuery = true)
+    List<Object[]> getDriverRideStats(@Param("driverId") Long driverId);
+
     // S2-F5: Filter by vehicle type (JSONB)
     @Query(value = """
         SELECT * FROM drivers
