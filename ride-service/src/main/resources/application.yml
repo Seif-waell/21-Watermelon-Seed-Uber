@@ -1,6 +1,4 @@
 spring:
-  autoconfigure:
-    exclude:${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration,org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration,org.springframework.boot.neo4j.autoconfigure.Neo4jAutoConfiguration,org.springframework.boot.data.neo4j.autoconfigure.DataNeo4jAutoConfiguration,org.springframework.boot.data.neo4j.autoconfigure.DataNeo4jRepositoriesAutoConfiguration}
   application:
     name: ride-service
   datasource:
@@ -16,7 +14,7 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
   data:
     mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/ride_events}
+      uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/ubermongo?authSource=admin}
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
