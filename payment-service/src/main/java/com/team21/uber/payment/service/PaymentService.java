@@ -235,17 +235,17 @@ public class PaymentService {
 
     @Transactional
     public RefundResponseDTO refundSurgeAdjusted(Long paymentId, RefundRequestDTO requestDTO) {
-        // a. Find payment
+        // b. Find payment
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
 
-        // b. Validate payment status is COMPLETED
+        // c. Validate payment status is COMPLETED
         if (payment.getStatus() != PaymentStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only COMPLETED payments can be refunded. Current status: " + payment.getStatus());
         }
 
-        // c. Build RefundRequest and select strategy
+        // d. Build RefundRequest and select strategy (without throwing)
         com.team21.uber.payment.strategy.RefundRequest strategyRequest =
                 new com.team21.uber.payment.strategy.RefundRequest(
                         requestDTO.getReason(), requestDTO.isRefundSurge());
@@ -256,15 +256,35 @@ public class PaymentService {
         com.team21.uber.payment.strategy.RefundStrategy strategy =
                 selector.select(payment, strategyRequest);
 
-        // d. Log REFUND_DENIED if NoRefundStrategy and return 400
+        String strategyName = strategy.getClass().getSimpleName();
+
+        // e. If NoRefundStrategy: log + invalidate + throw 400
         if (strategy instanceof com.team21.uber.payment.strategy.NoRefundStrategy) {
+            // e(i) Log REFUND_DENIED to MongoDB
+            Map<String, Object> deniedPayload = new HashMap<>();
+            deniedPayload.put("paymentId", payment.getId());
+            deniedPayload.put("method", payment.getMethod() != null ? payment.getMethod().name() : null);
+            deniedPayload.put("amount", payment.getAmount());
+            deniedPayload.put("strategyName", strategyName);
+            deniedPayload.put("refundReason", requestDTO.getReason());
+            deniedPayload.put("refundSurge", requestDTO.isRefundSurge());
+            deniedPayload.put("denialReason", "refund window expired");
+            eventPublisher.notifyObservers("REFUND_DENIED", deniedPayload);
+
+            // e(ii) Invalidate S5-F10 and S5-F11 analytics caches
+            cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+            cacheInvalidator.evictPattern("payment-service::S5-F11::*");
+
+            // e(iii) Throw 400
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     com.team21.uber.payment.strategy.NoRefundStrategy.REASON_MESSAGE);
         }
 
-        // e. Calculate refund amount via strategy
+        // f. Calculate refund amount via strategy
         com.team21.uber.payment.strategy.RefundResult result =
                 strategy.calculateRefund(payment, strategyRequest);
+
+        double refundAmount = result.getAmount();
 
         // f. Update payment status
         payment.setStatus(PaymentStatus.REFUNDED);
@@ -274,7 +294,7 @@ public class PaymentService {
         if (details == null) {
             details = new HashMap<>();
         }
-        details.put("refundAmount", result.getAmount());
+        details.put("refundAmount", refundAmount);
         details.put("refundSurgeIncluded", requestDTO.isRefundSurge());
         details.put("refundReason", requestDTO.getReason());
         details.put("refundedAt", LocalDateTime.now().toString());
@@ -283,16 +303,32 @@ public class PaymentService {
         // h. Save
         Payment saved = paymentRepository.save(payment);
 
-        // i. Build response DTO
+        // h. Log REFUNDED event to MongoDB
+        Map<String, Object> refundedPayload = new HashMap<>();
+        refundedPayload.put("paymentId", saved.getId());
+        refundedPayload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        refundedPayload.put("amount", saved.getAmount());
+        refundedPayload.put("strategyName", strategyName);
+        refundedPayload.put("refundReason", requestDTO.getReason());
+        refundedPayload.put("refundAmount", refundAmount);
+        refundedPayload.put("refundSurgeIncluded", requestDTO.isRefundSurge());
+        eventPublisher.notifyObservers("REFUNDED", refundedPayload);
+
+        // i. Invalidate caches
+        invalidatePaymentCaches(paymentId);
+        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
+
+        // j. Build response DTO
         RefundResponseDTO response = new RefundResponseDTO();
         response.setPaymentId(saved.getId());
         response.setRideId(saved.getRideId());
         response.setUserId(saved.getUserId());
         response.setOriginalAmount(saved.getAmount());
-        response.setRefundAmount(result.getAmount());
+        response.setRefundAmount(refundAmount);
         response.setMethod(saved.getMethod());
         response.setStatus(saved.getStatus());
-        response.setStrategyUsed(strategy.getClass().getSimpleName());
+        response.setStrategyUsed(strategyName);
         response.setSurgeFeeIncluded(requestDTO.isRefundSurge());
         response.setTransactionDetails(saved.getTransactionDetails());
         response.setRefundedAt(LocalDateTime.now());
