@@ -1,5 +1,7 @@
 package com.team21.uber.ride.repository;
 
+import java.util.List;
+import com.team21.uber.ride.neo4j.DriverNode;
 import com.team21.uber.ride.neo4j.UserNode;
 import org.springframework.data.neo4j.repository.Neo4jRepository;
 import org.springframework.data.neo4j.repository.query.Query;
@@ -37,4 +39,23 @@ public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
     @Query("MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) " +
            "RETURN r.rideCount")
     Integer getRideCount(@Param("userId") Long userId, @Param("driverId") Long driverId);
+
+    @Query("""
+    MATCH (u:User {userId: $userId})-[:RODE_WITH]->(d:Driver)
+    WITH u, collect(d) as userDrivers
+    
+    MATCH (other:User)-[:RODE_WITH]->(d2:Driver)
+    WHERE other.userId <> $userId
+    
+    WITH other, collect(d2) as otherDrivers, userDrivers
+    
+    WHERE size([x IN userDrivers WHERE x IN otherDrivers]) > 0
+    
+    MATCH (other)-[:RODE_WITH]->(recommended:Driver)
+    
+    WHERE NOT (u)-[:RODE_WITH]->(recommended)
+    
+    RETURN DISTINCT recommended LIMIT 10
+""")
+    List<DriverNode> recommendDrivers(@Param("userId") Long userId);
 }
