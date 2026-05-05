@@ -11,6 +11,12 @@ public interface PaymentAuditEventRepository extends MongoRepository<PaymentAudi
 
     List<PaymentAuditEvent> findByPaymentIdOrderByTimestampDesc(Long paymentId);
 
+    @Query("{ 'action': { $in: ['COMPLETED', 'FAILED'] }, " +
+            "'timestamp': { $gte: ?0, $lte: ?1 } }")
+    List<PaymentAuditEvent> findCompletedAndFailedByTimestampBetween(
+            LocalDateTime start,
+            LocalDateTime end);
+
     @Query("{ 'timestamp': { $gte: ?0, $lte: ?1 }, 'action': { $in: ?2 } }")
     List<PaymentAuditEvent> findByTimestampBetweenAndActionIn(
             LocalDateTime start,

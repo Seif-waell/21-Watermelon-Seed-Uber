@@ -7,6 +7,7 @@ import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
+import com.team21.uber.payment.service.PaymentMethodBreakdownService;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -27,10 +28,12 @@ public class PaymentController {
 
     private final PaymentService paymentService;
     private final CouponService couponService;
+    private final PaymentMethodBreakdownService paymentMethodBreakdownService;
 
-    public PaymentController(PaymentService paymentService, CouponService couponService) {
+    public PaymentController(PaymentService paymentService, CouponService couponService, PaymentMethodBreakdownService paymentMethodBreakdownService) {
         this.paymentService = paymentService;
         this.couponService = couponService;
+        this.paymentMethodBreakdownService = paymentMethodBreakdownService;
     }
 
     @PostMapping
@@ -141,6 +144,15 @@ public class PaymentController {
         return ResponseEntity.ok(topCoupons);
     }
 
+    //F11
+    @GetMapping("/analytics/methods")
+    public ResponseEntity<List<PaymentMethodBreakdownDTO>> getMethodBreakdown(
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        LocalDate start = LocalDate.parse(startDate);
+        LocalDate end = LocalDate.parse(endDate);
+        return ResponseEntity.ok(
+                paymentMethodBreakdownService.getMethodBreakdown(start, end));
     @PostMapping("/{id}/refund-surge-adjusted")
     public ResponseEntity<RefundResponseDTO> refundSurgeAdjusted(
             @PathVariable Long id,

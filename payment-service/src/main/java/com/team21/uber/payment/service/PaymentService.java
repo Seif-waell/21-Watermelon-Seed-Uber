@@ -64,14 +64,67 @@ public class PaymentService {
         if (payment.getPaymentCoupons() == null) {
             payment.setPaymentCoupons(new ArrayList<>());
         }
+
         Payment saved = paymentRepository.save(payment);
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("paymentId", saved.getId());
-        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
-        payload.put("amount", saved.getAmount());
-        eventPublisher.notifyObservers("CREATED", payload);
+        System.out.println("Postgres Save Complete. ID: " + saved.getId() + ", Method: " + saved.getMethod() + ", Status: " + saved.getStatus());
+
+        try {
+            if (saved.getMethod() != null && saved.getAmount() != null) {
+                Map<String, Object> eventParams = new HashMap<>();
+                eventParams.put("paymentId", saved.getId());
+                eventParams.put("method", saved.getMethod().name());
+                eventParams.put("amount", saved.getAmount());
+                // CRITICAL: Ensure the explicit custom date string from your HTTP setup file is forwarded
+                eventParams.put("createdAt", saved.getCreatedAt().toString());
+
+                // Use the explicit status (COMPLETED / FAILED) as the action name
+                String action = saved.getStatus() != null ? saved.getStatus().name() : "CREATED";
+
+                System.out.println("Triggering Mongo Event Observer. Action: " + action + " for ID: " + saved.getId());
+                eventPublisher.notifyObservers(action, eventParams);
+            } else {
+                System.out.println("Skipped Mongo Event: method or amount was null!");
+            }
+        } catch (Exception e) {
+            System.err.println("CRITICAL ERROR inside event broadcasting: " + e.getMessage());
+            e.printStackTrace();
+        }
+
         return saved;
     }
+
+//    public Payment createPayment(Payment payment) {
+//        if (payment.getStatus() == null) {
+//            payment.setStatus(PaymentStatus.PENDING);
+//        }
+//        if (payment.getCreatedAt() == null) {
+//            payment.setCreatedAt(LocalDateTime.now());
+//        }
+//        if (payment.getTransactionDetails() == null) {
+//            payment.setTransactionDetails(new HashMap<>());
+//        }
+//        if (payment.getPaymentCoupons() == null) {
+//            payment.setPaymentCoupons(new ArrayList<>());
+//        }
+//        Payment saved = paymentRepository.save(payment);
+//        if (saved.getMethod() != null && saved.getAmount() != null){
+//            Map<String, Object> eventParams = new HashMap<>();
+//            eventParams.put("paymentId", saved.getId());
+//            eventParams.put("method", saved.getMethod().name());
+//            eventParams.put("amount", saved.getAmount());
+//
+//            String action = saved.getStatus() != null
+//                    ? saved.getStatus().name()
+//                    : "CREATED";
+//            eventPublisher.notifyObservers(action, eventParams);
+//        }
+////        Map<String, Object> payload = new HashMap<>();
+////        payload.put("paymentId", saved.getId());
+////        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+////        payload.put("amount", saved.getAmount());
+////        eventPublisher.notifyObservers("CREATED", payload);
+//        return saved;
+//    }
 
     @Cacheable(value = "payment", key = "#id")
     public Payment getPaymentById(Long id) {

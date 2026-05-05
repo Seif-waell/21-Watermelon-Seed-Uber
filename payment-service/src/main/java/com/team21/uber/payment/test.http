@@ -687,3 +687,111 @@ Content-Type: application/json
 
 ### db.payment_audit_trail.findOne({action:"REFUNDED", paymentId:5})
 ### Expected: refundReason in details, method and amount populated
+
+
+
+
+
+###F11
+###############################################
+# SETUP: Login to get token
+###############################################
+
+### Login as ADMIN
+POST http://localhost:8081/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.com",
+  "password": "adminpass"
+}
+
+###############################################
+# SETUP: Create payment audit events via
+# existing payment flows
+# Replace TOKEN with token from above
+###############################################
+
+### Create payment 1 - will become COMPLETED via S5-F4
+POST http://localhost:8085/api/payments
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+{
+  "rideId": 101,
+  "userId": 1,
+  "amount": 100.0,
+  "method": "CREDIT_CARD",
+  "status": "PENDING",
+  "createdAt": "2026-04-01T10:00:00"
+}
+
+###
+
+### Create payment 2 - FAILED via simulateFailure
+POST http://localhost:8085/api/payments
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+{
+  "rideId": 102,
+  "userId": 1,
+  "amount": 50.0,
+  "method": "CREDIT_CARD",
+  "status": "PENDING",
+  "createdAt": "2026-04-02T10:00:00"
+}
+
+###
+
+### Create payment 3 - CASH COMPLETED
+POST http://localhost:8085/api/payments
+Content-Type: application/json
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+{
+  "rideId": 103,
+  "userId": 2,
+  "amount": 75.0,
+  "method": "CASH",
+  "status": "PENDING",
+  "createdAt": "2026-04-03T10:00:00"
+}
+
+###############################################
+# NOTE: S5-F11 reads from payment_audit_trail
+# in MongoDB. Events are written there by the
+# Observer when S5-F4 processes payments.
+# If you haven't wired the Observer yet,
+# insert test events directly via the audit
+# repository or trigger via S5-F4 flows.
+###############################################
+
+###############################################
+# S5-F11 TESTS
+# Replace TOKEN with actual token
+###############################################
+
+### Test (a): Valid date range with data
+### Expected: list with method breakdown
+GET http://localhost:8085/api/payments/analytics/methods?startDate=2026-04-01&endDate=2026-04-30
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+###
+
+### Test (b): Date range with no events
+### Expected: empty list []
+GET http://localhost:8085/api/payments/analytics/methods?startDate=2026-01-01&endDate=2026-01-31
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+###
+
+### Test (c): Invalid date range - start after end
+### Expected: 400
+GET http://localhost:8085/api/payments/analytics/methods?startDate=2026-04-30&endDate=2026-04-01
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc3OTgwNzI4LCJleHAiOjE3NzgwNjcxMjh9.kHBngSekpQNkRWSruHe_IXZ-TV9ns2LslIxwXSI8QXk
+
+###
+
+### Test (d): No token - expect 401
+GET http://localhost:8085/api/payments/analytics/methods?startDate=2026-04-01&endDate=2026-04-30
