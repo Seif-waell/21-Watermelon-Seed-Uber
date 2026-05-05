@@ -9,12 +9,13 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: uberdb
     volumes:
-      - pgdata:/var/lib/postgresql
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: [ "CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB" ]
       interval: 10s
-      timeout: 5s
-      retries: 5
+      timeout: 10s
+      retries: 30
+      start_period: 120s
 
   mongo:
     image: mongo:latest
@@ -60,8 +61,8 @@ services:
       test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 10
-      start_period: 30s
+      retries: 15
+      start_period: 40s
 
   neo4j:
     image: neo4j:latest
@@ -93,6 +94,7 @@ services:
       CASSANDRA_KEYSPACE: uberks
       MAX_HEAP_SIZE: 512M
       HEAP_NEWSIZE: 128M
+      JVM_OPTS: "-Xms512m -Xmx512m -XX:MaxDirectMemorySize=512m"
     volumes:
       - cassandra-data:/var/lib/cassandra
     healthcheck:
@@ -114,9 +116,12 @@ services:
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      - postgres
-      - mongo
-      - redis
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   driver-service:
     build: ./driver-service
@@ -131,10 +136,14 @@ services:
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      - postgres
-      - mongo
-      - redis
-      - elasticsearch
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
 
   ride-service:
     build: ./ride-service
@@ -149,10 +158,14 @@ services:
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      - postgres
-      - mongo
-      - redis
-      - neo4j
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
 
   location-service:
     build: ./location-service
@@ -164,13 +177,18 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: redispass
       SPRING_CASSANDRA_CONTACT_POINTS: cassandra
+      SPRING_CASSANDRA_LOCAL_DATACENTER: datacenter1
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      - postgres
-      - mongo
-      - redis
-      - cassandra
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      cassandra:
+        condition: service_healthy
 
   payment-service:
     build: ./payment-service
@@ -184,9 +202,14 @@ services:
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      - postgres
-      - mongo
-      - redis
+      postgres:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      user-service:
+        condition: service_started
 
 volumes:
   pgdata:

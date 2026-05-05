@@ -1,35 +1,26 @@
 spring:
   autoconfigure:
-    exclude:${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration,org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration,org.springframework.boot.cassandra.autoconfigure.CassandraAutoConfiguration,org.springframework.boot.data.cassandra.autoconfigure.DataCassandraAutoConfiguration,org.springframework.boot.data.cassandra.autoconfigure.DataCassandraReactiveAutoConfiguration,org.springframework.boot.data.cassandra.autoconfigure.DataCassandraReactiveRepositoriesAutoConfiguration,org.springframework.boot.data.cassandra.autoconfigure.DataCassandraRepositoriesAutoConfiguration}
+    exclude:${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration,org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration,org.springframework.boot.cache.autoconfigure.CacheAutoConfiguration}
+
   application:
     name: location-service
+
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/uberdb}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://postgres:5432/uberdb}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+
   jpa:
     hibernate:
       ddl-auto: update
     show-sql: true
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.PostgreSQLDialect
-  data:
-    mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/location_events}
-    redis:
-      host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-    cassandra:
-      keyspace-name: ${SPRING_DATA_CASSANDRA_KEYSPACE_NAME:location_tracking}
-      contact-points: ${SPRING_DATA_CASSANDRA_CONTACT_POINTS:localhost}
-      port: ${SPRING_DATA_CASSANDRA_PORT:9042}
-      local-datacenter: ${SPRING_DATA_CASSANDRA_LOCAL_DATACENTER:datacenter1}
-      schema-action: CREATE_IF_NOT_EXISTS
+
+  cassandra:
+    keyspace-name: ${SPRING_CASSANDRA_KEYSPACE_NAME:uberks}
+    contact-points: ${SPRING_CASSANDRA_CONTACT_POINTS:cassandra}
+    port: ${SPRING_CASSANDRA_PORT:9042}
+    local-datacenter: ${SPRING_CASSANDRA_LOCAL_DATACENTER:datacenter1}
+    schema-action: CREATE_IF_NOT_EXISTS
 
 server:
   port: 8080
-
-jwt:
-  secret: ${JWT_SECRET:dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF}
-  expiration-ms: ${JWT_EXPIRATION_MS:86400000}

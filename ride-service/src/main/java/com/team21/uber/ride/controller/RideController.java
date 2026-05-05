@@ -33,8 +33,8 @@ public class RideController {
     public Ride updateRideStatus(@PathVariable Long id, @RequestBody Map<String, String> body) {
         return rideService.updateRideStatus(id, body.get("status"));
     }
-  
- // ── S3-f1 ──────────────────────────────────────────
+
+    // ── S3-f1 ──────────────────────────────────────────
     @GetMapping("/search")
     public List<Ride> searchRides(
             @RequestParam(required = false) String status,
@@ -101,6 +101,13 @@ public class RideController {
         return ResponseEntity.ok(rideService.getRideDetails(rideId));
     }
 
+    // S3-F11: Record User-Driver Riding Pattern
+    @PostMapping("/{rideId}/record-interaction")
+    public ResponseEntity<Map<String, Object>> recordInteraction(@PathVariable Long rideId) {
+        Map<String, Object> result = rideService.recordInteraction(rideId);
+        return ResponseEntity.ok(result);
+    }
+
     // ── Ride CRUD ──────────────────────────────────────────
 
     // Ride CRUD
@@ -130,3 +137,4 @@ public class RideController {
         return ResponseEntity.noContent().build();
     }
 }
+
