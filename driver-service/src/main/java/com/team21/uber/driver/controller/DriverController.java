@@ -7,7 +7,6 @@ import com.team21.uber.driver.service.DriverService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.team21.uber.driver.dto.DriverDashboardDTO;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -208,7 +207,7 @@ public class DriverController {
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 
     @GetMapping("/documents/expired")
-    public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
+    public ResponseEntity<List<DriverDocumentAlertDTO>> getExpiredDocuments() {
         return ResponseEntity.ok(driverService.getDriversWithExpiredDocuments());
     }
 

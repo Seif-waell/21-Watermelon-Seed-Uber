@@ -20,9 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import com.team21.uber.driver.events.EventPublisher;
-import com.team21.uber.driver.dto.DriverDashboardDTO;
-
-
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -50,7 +47,7 @@ public class DriverService {
                          RideNativeRepository rideNativeRepository,
                          DriverDocumentRepository driverDocumentRepository,
                          ObjectProvider<DriverSearchRepository> searchRepoProvider,
-                         ElasticsearchOperations elasticsearchOperations,
+                        ElasticsearchOperations elasticsearchOperations,
                          ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
@@ -327,13 +324,13 @@ public class DriverService {
                 message = "Index failed: " + ex.getMessage();
                 log.warn("indexDriver failed for {}: {}", driverId, ex.getMessage());
             }
-        }
+          }
 
         response.put("indexed", indexed);
         response.put("message", message);
         publish("INDEXED", driver.getId(), Map.of("source", source, "indexed", String.valueOf(indexed)));
         return response;
-    }
+   }
     // ── S2-F12: Driver Performance Dashboard ─────────────────────
     public DriverDashboardDTO getDriverDashboard(Long driverId) {
 
@@ -550,7 +547,7 @@ public class DriverService {
     }
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 
-    public List<DriverExpiredDocument> getDriversWithExpiredDocuments() {
+    public List<DriverDocumentAlertDTO> getDriversWithExpiredDocuments() {
         return driverRepository.findAll().stream()
                 .filter(driver -> driver.getDriverDocuments() != null &&
                         driver.getDriverDocuments().stream()
@@ -562,15 +559,17 @@ public class DriverService {
                             .collect(Collectors.toList());
                     // return new DriverExpiredDocument(
                     //         driver.getId(), driver.getName(), driver.getStatus(), expired);
-                    return DriverExpiredDocument.builder()
+                    return DriverDocumentAlertDTO.builder()
                         .driverId(driver.getId())
                         .name(driver.getName())
                         .status(driver.getStatus())
-                        .expiredDocumentTypes(expired)
+                        .expiredDocuments(expired)
+                        .expiredCount(expired.size())
                         .build();
                 })
                 .collect(Collectors.toList());
     }
+    
 
     // ── Shared helpers ────────────────────────────────────────────
 
