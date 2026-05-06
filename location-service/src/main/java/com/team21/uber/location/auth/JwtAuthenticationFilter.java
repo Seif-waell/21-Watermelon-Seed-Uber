@@ -41,11 +41,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || authHeader.isBlank()) {
-            filterChain.doFilter(request, response);
-            return;
-        }
         AuthContext ctx = new AuthContext(request);
         AuthHandler head = new TokenExtractionHandler();
         head.setNext(new SignatureValidationHandler(jwtService))
@@ -53,14 +48,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             .setNext(new RoleAuthorizationHandler());
         head.handle(ctx);
         if (ctx.hasError()) {
-            boolean enforce = Boolean.parseBoolean(System.getenv().getOrDefault("ENFORCE_AUTH", "false"));
-            if (enforce) {
-                response.setStatus(ctx.getErrorStatus());
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
-                return;
-            }
-            filterChain.doFilter(request, response);
+            response.setStatus(ctx.getErrorStatus());
+            response.setContentType("application/json");
+            response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
             return;
         }
         var auth = new UsernamePasswordAuthenticationToken(
