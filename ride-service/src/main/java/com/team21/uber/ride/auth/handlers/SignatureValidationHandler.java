@@ -3,6 +3,7 @@ package com.team21.uber.ride.auth.handlers;
 import com.team21.uber.ride.auth.AuthContext;
 import com.team21.uber.ride.auth.AuthHandler;
 import com.team21.uber.ride.auth.JwtService;
+import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletResponse;
 
 public class SignatureValidationHandler extends AuthHandler {
@@ -15,24 +16,23 @@ public class SignatureValidationHandler extends AuthHandler {
     @Override
     protected void doHandle(AuthContext ctx) {
         try {
-            var claims = jwtService.parse(ctx.getToken());
+            Claims claims = jwtService.extractAllClaims(ctx.getToken());
 
-            ctx.setUserId(((Number) claims.get("uid")).longValue());
             ctx.setEmail(claims.getSubject());
-            ctx.setRole((String) claims.get("role"));
 
-        } catch (io.jsonwebtoken.ExpiredJwtException e) {
-            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Token expired");
+            Object uid = claims.get("uid");
+            if (uid instanceof Number) {
+                ctx.setUserId(((Number) uid).longValue());
+            } else if (uid != null) {
+                ctx.setUserId(Long.valueOf(uid.toString()));
+            }
 
-        } catch (io.jsonwebtoken.security.SignatureException e) {
-            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid signature");
-
-        } catch (io.jsonwebtoken.JwtException e) {
-            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid token");
+            Object roleObj = claims.get("role");
+            ctx.setRole(roleObj == null ? null : roleObj.toString());
 
         } catch (Exception e) {
-            e.printStackTrace(); //
-            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Token processing error");
+            ctx.fail(HttpServletResponse.SC_UNAUTHORIZED,
+                    "Invalid or expired token: " + e.getMessage());
         }
     }
 }

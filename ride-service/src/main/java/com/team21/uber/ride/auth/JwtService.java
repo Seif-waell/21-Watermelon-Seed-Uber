@@ -3,6 +3,9 @@ package com.team21.uber.ride.auth;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -12,39 +15,47 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    private SecretKey signingKey() {
-        String secret = JwtConfigurationManager.getInstance().getSecret();
-        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    private static final Logger log = LoggerFactory.getLogger(JwtService.class);
+
+    private final SecretKey key;
+
+    public JwtService(@Value("${jwt.secret}") String secret,
+                      @Value("${jwt.expiration:86400000}") long expirationMs) {
+
+        JwtConfigurationManager.initConfig(secret, expirationMs);
+
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        this.key = Keys.hmacShaKeyFor(keyBytes);
     }
 
-    public String issueToken(Long userId, String email, String role) {
-        long now = System.currentTimeMillis();
-        long exp = JwtConfigurationManager.getInstance().getExpirationMs();
-        return Jwts.builder()
-                .subject(email)
-                .claim("uid", userId)
-                .claim("role", role)
-                .issuedAt(new Date(now))
-                .expiration(new Date(now + exp))
-                .signWith(signingKey(), Jwts.SIG.HS256)
-                .compact();
-    }
-
-    public Claims parse(String token) {
+    public Claims extractAllClaims(String token) {
         return Jwts.parser()
-                .verifyWith(signingKey())
+                .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
     }
 
+    public String extractEmail(String token) {
+        return extractAllClaims(token).getSubject();
+    }
+
     public Long extractUserId(String token) {
-        Number uid = (Number) parse(token).get("uid");
-        return uid.longValue();
+        Object uid = extractAllClaims(token).get("uid");
+        if (uid == null) return null;
+        return ((Number) uid).longValue();
     }
 
     public String extractRole(String token) {
-        Object r = parse(token).get("role");
-        return r == null ? null : r.toString();
+        return extractAllClaims(token).get("role", String.class);
+    }
+
+    public boolean isTokenValid(String token) {
+        try {
+            extractAllClaims(token);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

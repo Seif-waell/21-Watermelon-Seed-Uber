@@ -7,10 +7,19 @@ import jakarta.servlet.http.HttpServletResponse;
 public class RoleAuthorizationHandler extends AuthHandler {
     @Override
     protected void doHandle(AuthContext ctx) {
-        if (ctx.getRequiredRole() == null) return;
-        if (ctx.getRole() == null || !ctx.getRequiredRole().equalsIgnoreCase(ctx.getRole())) {
+        String required = ctx.getRequiredRole();
+
+        // No role restriction on this endpoint — pass through
+        if (required == null || required.isBlank()) {
+            return;
+        }
+
+        String actual = ctx.getRole();
+        if (actual == null || !required.equalsIgnoreCase(actual)) {
             ctx.fail(HttpServletResponse.SC_FORBIDDEN,
-                    "Insufficient role: required " + ctx.getRequiredRole() + ", actual " + ctx.getRole());
+                    "Insufficient role: required " + required
+                            + ", actual " + (actual == null ? "none" : actual));
         }
     }
-}
+    }
+

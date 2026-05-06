@@ -8,20 +8,20 @@ public final class JwtConfigurationManager {
 
     private static volatile JwtConfigurationManager instance;
 
-    private final String secret;
-    private final long expirationMs;
+    private volatile String secret;
+    private volatile long   expirationMs;
 
     private JwtConfigurationManager() {
         String envSecret = System.getenv("JWT_SECRET");
         this.secret = (envSecret == null || envSecret.isBlank())
-                ? "dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF"
+                ? "bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u"
                 : envSecret;
         String envExp = System.getenv("JWT_EXPIRATION_MS");
-        long parsedExp = 86_400_000L;
+        long parsed = 86_400_000L;
         if (envExp != null && !envExp.isBlank()) {
-            try { parsedExp = Long.parseLong(envExp); } catch (NumberFormatException ignored) {}
+            try { parsed = Long.parseLong(envExp); } catch (NumberFormatException ignored) {}
         }
-        this.expirationMs = parsedExp;
+        this.expirationMs = parsed;
     }
 
     public static JwtConfigurationManager getInstance() {
@@ -36,7 +36,11 @@ public final class JwtConfigurationManager {
         }
         return local;
     }
-
+    public static void initConfig(String secret, long expirationMs) {
+        JwtConfigurationManager mgr = getInstance();   // ensure instance exists
+        mgr.secret       = secret;
+        mgr.expirationMs = expirationMs;
+    }
     public String getSecret() { return secret; }
     public long getExpirationMs() { return expirationMs; }
 }

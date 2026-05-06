@@ -8,11 +8,15 @@ public abstract class AuthHandler {
         return next;
     }
 
-    public final void handle(AuthContext ctx) {
+    public boolean handle(AuthContext ctx) {
         doHandle(ctx);
-        if (!ctx.hasError() && next != null) {
-            next.handle(ctx);
+        if (ctx.hasError()) {
+            return false;
         }
+        if (next != null) {
+            return next.handle(ctx);
+        }
+        return true;
     }
 
     protected abstract void doHandle(AuthContext ctx);
