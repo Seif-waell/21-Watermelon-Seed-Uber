@@ -20,6 +20,7 @@ spring:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
     neo4j:
       repositories:
         enabled: true
@@ -27,7 +28,7 @@ spring:
     uri: ${SPRING_NEO4J_URI:bolt://localhost:7687}
     authentication:
       username: ${SPRING_NEO4J_AUTHENTICATION_USERNAME:neo4j}
-      password: ${SPRING_NEO4J_AUTHENTICATION_PASSWORD:password123}
+      password: ${SPRING_NEO4J_AUTHENTICATION_PASSWORD:neo4jpass}
 
 server:
   port: 8080

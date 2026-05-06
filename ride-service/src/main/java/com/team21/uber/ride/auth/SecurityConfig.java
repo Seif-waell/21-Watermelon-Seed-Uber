@@ -1,5 +1,6 @@
 package com.team21.uber.ride.auth;
 
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -10,10 +11,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-/**
- * Spring Security configuration. Auth/health endpoints are public; flip
- * .anyRequest().permitAll() to .anyRequest().authenticated() to enforce JWT.
- */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
@@ -29,6 +26,23 @@ public class SecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
+    /**
+     * FIX #1 — Prevent Spring Boot from auto-registering JwtAuthenticationFilter
+     * as a plain servlet filter.  Without this, the filter runs TWICE:
+     *   1. as a servlet filter (outside Spring Security)
+     *   2. inside the Spring Security chain
+     * OncePerRequestFilter skips the second run, so SecurityContext is never
+     * populated inside the Security chain → AuthorizationFilter sees no auth → 403.
+     */
+    @Bean
+    public FilterRegistrationBean<JwtAuthenticationFilter> jwtFilterRegistration(
+            JwtAuthenticationFilter filter) {
+        FilterRegistrationBean<JwtAuthenticationFilter> registration =
+                new FilterRegistrationBean<>(filter);
+        registration.setEnabled(false);
+        return registration;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -36,10 +50,22 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**", "/actuator/**", "/**/health").permitAll()
-                        // To enforce JWT: replace next line with .anyRequest().authenticated()
                         .anyRequest().authenticated()
+                )
+                /**
+                 * FIX #2 — Return 401 (not 403) for unauthenticated requests.
+                 * Spring Security 6.x defaults to Http403ForbiddenEntryPoint when
+                 * no httpBasic() or formLogin() is configured.  We need 401 per REST standards.
+                 */
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((request, response, authException) -> {
+                            response.setStatus(401);
+                            response.setContentType("application/json");
+                            response.getWriter().write("{\"error\":\"Unauthorized\"}");
+                        })
                 )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
 }
+

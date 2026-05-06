@@ -177,7 +177,7 @@ public class RideService {
         long cancelledRides = ((Number) result[2]).longValue();
         double totalRevenue = ((Number) result[3]).doubleValue();
         double averageFare = ((Number) result[4]).doubleValue();
-        double completionRate = totalRides > 0 ? (completedRides * 100.0 / totalRides) : 0.0;
+        double completionRate = totalRides > 0 ? ((double) completedRides / totalRides) : 0.0;
         return new RideAnalyticsDTO(totalRides, completedRides, cancelledRides, totalRevenue, averageFare, completionRate);
     }
 
@@ -371,4 +371,3 @@ public class RideService {
         rideRepository.deleteById(id);
     }
 }
-
