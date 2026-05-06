@@ -56,6 +56,15 @@ public class LocationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(dto);
     }
 
+    @GetMapping("/{driverId}/tracking")
+    public ResponseEntity<List<LocationTrackingDTO>> getTrackingTimeline(
+            @PathVariable String driverId,
+            @RequestParam(required = false) Instant startTime,
+            @RequestParam(required = false) Instant endTime,
+            @RequestParam(required = false, defaultValue = "100") Integer limit) {
+        return ResponseEntity.ok(analyticsService.getTimeline(driverId, startTime, endTime, limit));
+    }
+
     @GetMapping("/{driverId}/timeline")
     public ResponseEntity<List<LocationTrackingDTO>> getTimeline(
             @PathVariable String driverId,
