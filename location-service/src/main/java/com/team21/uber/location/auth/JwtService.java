@@ -58,4 +58,8 @@ public class JwtService {
             return false;
         }
     }
+
+    public Claims parse(String token) {
+        return extractAllClaims(token);
+    }
 }
