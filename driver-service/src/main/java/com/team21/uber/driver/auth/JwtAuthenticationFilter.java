@@ -8,7 +8,6 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -18,15 +17,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.List;
 
+import javax.sql.DataSource;
+
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final JdbcTemplate jdbc;
+    private final DataSource dataSource;
 
-    public JwtAuthenticationFilter(JwtService jwtService, JdbcTemplate jdbc) {
+    public JwtAuthenticationFilter(JwtService jwtService, DataSource dataSource) {
         this.jwtService = jwtService;
-        this.jdbc = jdbc;
+        this.dataSource = dataSource;
     }
 
     @Override
@@ -47,7 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // Build the handler chain
         AuthHandler head = new TokenExtractionHandler();
         head.setNext(new SignatureValidationHandler(jwtService))
-                .setNext(new UserLoaderHandler(jdbc))
+                .setNext(new UserLoaderHandler(dataSource))
                 .setNext(new RoleAuthorizationHandler());
 
         head.handle(ctx);
