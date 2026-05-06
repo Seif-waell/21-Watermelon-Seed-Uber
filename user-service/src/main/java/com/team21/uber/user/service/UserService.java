@@ -1189,6 +1189,13 @@ public class UserService {
 
         user.getPreferences().putAll(newPrefs);
         User saved = userRepository.save(user);
+
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("userId", String.valueOf(saved.getId()));
+        payload.put("action", "USER_UPDATED");
+        payload.put("newPref", newPrefs);
+        eventPublisher.notifyObservers("USER_UPDATED", payload);
+
         invalidateUserCaches(id);
         return saved;
     }
