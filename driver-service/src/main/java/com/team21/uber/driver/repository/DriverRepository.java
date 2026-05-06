@@ -58,6 +58,8 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     """, nativeQuery = true)
     String getUserRole(@Param("userId") Long userId);
 
+
+
     // S2-F5: Filter by vehicle type (JSONB)
     @Query(value = """
         SELECT * FROM drivers

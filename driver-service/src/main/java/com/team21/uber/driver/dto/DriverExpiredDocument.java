@@ -7,7 +7,7 @@ import java.util.List;
 public class DriverExpiredDocument {
  
     private Long driverId;
-    private String name;
+    private String driverName;
     private DriverStatus status;
     private List<DocumentType> expiredDocumentTypes;
  
@@ -17,13 +17,13 @@ public class DriverExpiredDocument {
     public DriverExpiredDocument(Long driverId, String name, DriverStatus status,
                                   List<DocumentType> expiredDocumentTypes) {
         this.driverId = driverId;
-        this.name = name;
+        this.driverName = name;
         this.status = status;
         this.expiredDocumentTypes = expiredDocumentTypes;
     }
  
     public Long getDriverId()                          { return driverId; }
-    public String getName()                            { return name; }
+    public String getDriverName()                      { return driverName;}
     public DriverStatus getStatus()                    { return status; }
     public List<DocumentType> getExpiredDocumentTypes(){ return expiredDocumentTypes; }
  
@@ -40,7 +40,7 @@ public class DriverExpiredDocument {
         }
  
         public Builder name(String name) {
-            dto.name = name;
+            dto.driverName = name;
             return this;
         }
  

@@ -66,6 +66,4 @@ public class DriverDashboardDTO {
             return dto;
         }
     }
-} 
-    
-
+}
