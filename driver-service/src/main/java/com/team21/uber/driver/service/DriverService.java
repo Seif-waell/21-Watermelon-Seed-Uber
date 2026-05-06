@@ -2,11 +2,7 @@ package com.team21.uber.driver.service;
 
 import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
 import com.team21.uber.driver.dto.*;
-import com.team21.uber.driver.model.DocumentType;
-import com.team21.uber.driver.model.Driver;
-import com.team21.uber.driver.model.DriverDocument;
-import com.team21.uber.driver.model.DriverSearchDocument;
-import com.team21.uber.driver.model.DriverStatus;
+import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
 import com.team21.uber.driver.repository.DriverRepository;
 import com.team21.uber.driver.repository.DriverSearchRepository;
@@ -430,6 +426,15 @@ public class DriverService {
         if (type == null || type.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "vehicle type is required");
         }
+        try {
+            VehicleType.valueOf(type.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Invalid vehicle type: " + type
+            );
+        }
+
         return driverRepository.findByVehicleTypeAndOptionalStatus(
                 type, status != null ? status.name() : null);
     }
