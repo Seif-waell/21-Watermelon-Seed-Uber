@@ -1,13 +1,13 @@
 package com.team21.uber.location.dto;
 
-/**
- * Inbound payload for POST /api/locations/{driverId}/tracking.
- */
 public class LocationTrackingRequest {
 
     private Double latitude;
     private Double longitude;
     private Double accuracy;
+    private Double speed;
+    private Double heading;
+    private String notes;
 
     public LocationTrackingRequest() {}
 
@@ -19,4 +19,13 @@ public class LocationTrackingRequest {
 
     public Double getAccuracy() { return accuracy; }
     public void setAccuracy(Double accuracy) { this.accuracy = accuracy; }
+
+    public Double getSpeed() { return speed; }
+    public void setSpeed(Double speed) { this.speed = speed; }
+
+    public Double getHeading() { return heading; }
+    public void setHeading(Double heading) { this.heading = heading; }
+
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
 }

@@ -3,10 +3,6 @@ package com.team21.uber.location.dto;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * Slim DTO for tracking-row responses (record + timeline endpoints).
- * Built via the static inner Builder.
- */
 public class LocationTrackingDTO {
 
     private UUID trackingId;
@@ -14,6 +10,9 @@ public class LocationTrackingDTO {
     private Double latitude;
     private Double longitude;
     private Double accuracy;
+    private Double speed;
+    private Double heading;
+    private String notes;
     private Instant timestamp;
     private Boolean success;
 
@@ -36,6 +35,15 @@ public class LocationTrackingDTO {
     public Double getAccuracy() { return accuracy; }
     public void setAccuracy(Double accuracy) { this.accuracy = accuracy; }
 
+    public Double getSpeed() { return speed; }
+    public void setSpeed(Double speed) { this.speed = speed; }
+
+    public Double getHeading() { return heading; }
+    public void setHeading(Double heading) { this.heading = heading; }
+
+    public String getNotes() { return notes; }
+    public void setNotes(String notes) { this.notes = notes; }
+
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
 
@@ -50,6 +58,9 @@ public class LocationTrackingDTO {
         public Builder latitude(Double v) { dto.latitude = v; return this; }
         public Builder longitude(Double v) { dto.longitude = v; return this; }
         public Builder accuracy(Double v) { dto.accuracy = v; return this; }
+        public Builder speed(Double v) { dto.speed = v; return this; }
+        public Builder heading(Double v) { dto.heading = v; return this; }
+        public Builder notes(String v) { dto.notes = v; return this; }
         public Builder timestamp(Instant v) { dto.timestamp = v; return this; }
         public Builder success(Boolean v) { dto.success = v; return this; }
 
