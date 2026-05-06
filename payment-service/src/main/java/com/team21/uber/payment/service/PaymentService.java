@@ -12,6 +12,7 @@ import com.team21.uber.payment.events.EventPublisher;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -121,6 +122,7 @@ public class PaymentService {
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
 
+    @CacheEvict(value = "S5-F11", allEntries = true)
     @Transactional
     public Payment processRefund(Long id, String reason) {
         Payment payment = paymentRepository.findById(id)
