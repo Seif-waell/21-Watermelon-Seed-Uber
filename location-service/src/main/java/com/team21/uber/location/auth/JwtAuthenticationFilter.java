@@ -41,32 +41,55 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
+
         String authHeader = request.getHeader("Authorization");
+
         if (authHeader == null || authHeader.isBlank()) {
-            filterChain.doFilter(request, response);
+            writeUnauthorized(response, "Missing Authorization header");
             return;
         }
+
         AuthContext ctx = new AuthContext(request);
+
         AuthHandler head = new TokenExtractionHandler();
         head.setNext(new SignatureValidationHandler(jwtService))
-            .setNext(new UserLoaderHandler(jdbc))
-            .setNext(new RoleAuthorizationHandler());
-        head.handle(ctx);
-        if (ctx.hasError()) {
-            boolean enforce = Boolean.parseBoolean(System.getenv().getOrDefault("ENFORCE_AUTH", "false"));
-            if (enforce) {
-                response.setStatus(ctx.getErrorStatus());
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
-                return;
-            }
-            filterChain.doFilter(request, response);
+                .setNext(new UserLoaderHandler(jdbc))
+                .setNext(new RoleAuthorizationHandler());
+
+        try {
+            head.handle(ctx);
+        } catch (Exception ex) {
+            writeUnauthorized(response, "Invalid token");
             return;
         }
+
+        if (ctx.hasError()) {
+            writeUnauthorized(response, ctx.getErrorMessage());
+            return;
+        }
+
+        String role = ctx.getRole() == null ? "RIDER" : ctx.getRole();
+
         var auth = new UsernamePasswordAuthenticationToken(
-                ctx.getUserId(), null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + (ctx.getRole() == null ? "RIDER" : ctx.getRole()))));
+                ctx.getUserId(),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + role))
+        );
+
         SecurityContextHolder.getContext().setAuthentication(auth);
         filterChain.doFilter(request, response);
+    }
+
+    private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"error\":\"" + escapeJson(message) + "\"}");
+    }
+
+    private String escapeJson(String value) {
+        if (value == null) {
+            return "Unauthorized";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }

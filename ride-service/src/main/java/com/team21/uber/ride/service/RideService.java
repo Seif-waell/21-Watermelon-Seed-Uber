@@ -172,13 +172,22 @@ public class RideService {
     public RideAnalyticsDTO getRideAnalytics(LocalDateTime startDate, LocalDateTime endDate) {
         List<Object[]> results = rideRepository.getRideAnalytics(startDate, endDate);
         Object[] result = results.get(0);
+
         long totalRides = ((Number) result[0]).longValue();
         long completedRides = ((Number) result[1]).longValue();
         long cancelledRides = ((Number) result[2]).longValue();
         double totalRevenue = ((Number) result[3]).doubleValue();
         double averageFare = ((Number) result[4]).doubleValue();
         double completionRate = totalRides > 0 ? ((double) completedRides / totalRides) : 0.0;
-        return new RideAnalyticsDTO(totalRides, completedRides, cancelledRides, totalRevenue, averageFare, completionRate);
+
+        return new RideAnalyticsDTO.Builder()
+                .totalRides(totalRides)
+                .completedRides(completedRides)
+                .cancelledRides(cancelledRides)
+                .totalRevenue(totalRevenue)
+                .averageFare(averageFare)
+                .completionRate(completionRate)
+                .build();
     }
 
     // S3-F7

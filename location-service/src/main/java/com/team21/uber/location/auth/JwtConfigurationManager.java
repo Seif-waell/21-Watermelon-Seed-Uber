@@ -8,8 +8,8 @@ public final class JwtConfigurationManager {
 
     private static volatile JwtConfigurationManager instance;
 
-    private final String secret;
-    private final long expirationMs;
+    private volatile String secret;
+    private volatile long expirationMs;
 
     private JwtConfigurationManager() {
         String envSecret = System.getenv("JWT_SECRET");
@@ -35,6 +35,12 @@ public final class JwtConfigurationManager {
             }
         }
         return local;
+    }
+
+    public static void initConfig(String secret, long expirationMs) {
+        JwtConfigurationManager mgr = getInstance();   // ensure instance exists
+        mgr.secret = secret;
+        mgr.expirationMs = expirationMs;
     }
 
     public String getSecret() { return secret; }

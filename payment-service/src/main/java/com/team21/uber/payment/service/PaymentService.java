@@ -12,6 +12,7 @@ import com.team21.uber.payment.events.EventPublisher;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,67 +65,17 @@ public class PaymentService {
         if (payment.getPaymentCoupons() == null) {
             payment.setPaymentCoupons(new ArrayList<>());
         }
-
         Payment saved = paymentRepository.save(payment);
-        System.out.println("Postgres Save Complete. ID: " + saved.getId() + ", Method: " + saved.getMethod() + ", Status: " + saved.getStatus());
-
-        try {
-            if (saved.getMethod() != null && saved.getAmount() != null) {
-                Map<String, Object> eventParams = new HashMap<>();
-                eventParams.put("paymentId", saved.getId());
-                eventParams.put("method", saved.getMethod().name());
-                eventParams.put("amount", saved.getAmount());
-                // CRITICAL: Ensure the explicit custom date string from your HTTP setup file is forwarded
-                eventParams.put("createdAt", saved.getCreatedAt().toString());
-
-                // Use the explicit status (COMPLETED / FAILED) as the action name
-                String action = saved.getStatus() != null ? saved.getStatus().name() : "CREATED";
-
-                System.out.println("Triggering Mongo Event Observer. Action: " + action + " for ID: " + saved.getId());
-                eventPublisher.notifyObservers(action, eventParams);
-            } else {
-                System.out.println("Skipped Mongo Event: method or amount was null!");
-            }
-        } catch (Exception e) {
-            System.err.println("CRITICAL ERROR inside event broadcasting: " + e.getMessage());
-            e.printStackTrace();
+        if (saved.getMethod() != null && saved.getAmount() != null) {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("paymentId", saved.getId());
+            payload.put("method", saved.getMethod().name());
+            payload.put("amount", saved.getAmount());
+            String action = saved.getStatus() != null ? saved.getStatus().name() : "CREATED";
+            eventPublisher.notifyObservers(action, payload);
         }
-
         return saved;
     }
-
-//    public Payment createPayment(Payment payment) {
-//        if (payment.getStatus() == null) {
-//            payment.setStatus(PaymentStatus.PENDING);
-//        }
-//        if (payment.getCreatedAt() == null) {
-//            payment.setCreatedAt(LocalDateTime.now());
-//        }
-//        if (payment.getTransactionDetails() == null) {
-//            payment.setTransactionDetails(new HashMap<>());
-//        }
-//        if (payment.getPaymentCoupons() == null) {
-//            payment.setPaymentCoupons(new ArrayList<>());
-//        }
-//        Payment saved = paymentRepository.save(payment);
-//        if (saved.getMethod() != null && saved.getAmount() != null){
-//            Map<String, Object> eventParams = new HashMap<>();
-//            eventParams.put("paymentId", saved.getId());
-//            eventParams.put("method", saved.getMethod().name());
-//            eventParams.put("amount", saved.getAmount());
-//
-//            String action = saved.getStatus() != null
-//                    ? saved.getStatus().name()
-//                    : "CREATED";
-//            eventPublisher.notifyObservers(action, eventParams);
-//        }
-////        Map<String, Object> payload = new HashMap<>();
-////        payload.put("paymentId", saved.getId());
-////        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
-////        payload.put("amount", saved.getAmount());
-////        eventPublisher.notifyObservers("CREATED", payload);
-//        return saved;
-//    }
 
     @Cacheable(value = "payment", key = "#id")
     public Payment getPaymentById(Long id) {
@@ -166,11 +117,11 @@ public class PaymentService {
         invalidatePaymentCaches(id);
     }
 
-    @Cacheable(value = "S5-F1", key = "#status + ':' + #start + ':' + #end")
-    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
+    @Cacheable(value = "S5-F1", key = "T(java.util.Objects).toString(#status,'null') + ':' + T(java.util.Objects).toString(#start,'null') + ':' + T(java.util.Objects).toString(#end,'null')")    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
 
+    @CacheEvict(value = "S5-F11", allEntries = true)
     @Transactional
     public Payment processRefund(Long id, String reason) {
         Payment payment = paymentRepository.findById(id)
@@ -252,6 +203,7 @@ public class PaymentService {
         paymentCoupon.setDiscountApplied(discount);
         paymentCoupon.setAppliedAt(LocalDateTime.now());
         coupon.setCurrentUses(coupon.getCurrentUses() + 1);
+        couponRepository.save(coupon);
         paymentCouponRepository.save(paymentCoupon);
         couponRepository.save(coupon);
         Map<String, Object> payload = new HashMap<>();
@@ -263,8 +215,8 @@ public class PaymentService {
         payload.put("discountApplied", discount);
         eventPublisher.notifyObservers("COUPON_APPLIED", payload);
         invalidatePaymentCaches(paymentId);
-        cacheInvalidator.evictPattern("payment-service::coupon::" + couponId);
-        cacheInvalidator.evictPattern("payment-service::payment-coupon::*");
+        cacheInvalidator.evictPattern("coupon::" + couponId);
+        cacheInvalidator.evictPattern("payment-coupon::*");
         Payment updated = paymentRepository.findById(paymentId).get();
         return toDTO(updated);
     }
@@ -288,61 +240,38 @@ public class PaymentService {
 
     @Transactional
     public RefundResponseDTO refundSurgeAdjusted(Long paymentId, RefundRequestDTO requestDTO) {
-        // b. Find payment
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
-
-        // c. Validate payment status is COMPLETED
         if (payment.getStatus() != PaymentStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only COMPLETED payments can be refunded. Current status: " + payment.getStatus());
         }
-
-        // d. Build RefundRequest and select strategy (without throwing)
         com.team21.uber.payment.strategy.RefundRequest strategyRequest =
                 new com.team21.uber.payment.strategy.RefundRequest(
                         requestDTO.getReason(), requestDTO.isRefundSurge());
-
         com.team21.uber.payment.strategy.RefundStrategySelector selector =
                 new com.team21.uber.payment.strategy.RefundStrategySelector();
-
         com.team21.uber.payment.strategy.RefundStrategy strategy =
                 selector.select(payment, strategyRequest);
-
         String strategyName = strategy.getClass().getSimpleName();
-
-        // e. If NoRefundStrategy: log + invalidate + throw 400
         if (strategy instanceof com.team21.uber.payment.strategy.NoRefundStrategy) {
-            // e(i) Log REFUND_DENIED to MongoDB
             Map<String, Object> deniedPayload = new HashMap<>();
             deniedPayload.put("paymentId", payment.getId());
             deniedPayload.put("method", payment.getMethod() != null ? payment.getMethod().name() : null);
             deniedPayload.put("amount", payment.getAmount());
             deniedPayload.put("strategyName", strategyName);
             deniedPayload.put("refundReason", requestDTO.getReason());
-            deniedPayload.put("refundSurge", requestDTO.isRefundSurge());
             deniedPayload.put("denialReason", "refund window expired");
             eventPublisher.notifyObservers("REFUND_DENIED", deniedPayload);
-
-            // e(ii) Invalidate S5-F10 and S5-F11 analytics caches
-            cacheInvalidator.evictPattern("payment-service::S5-F10::*");
-            cacheInvalidator.evictPattern("payment-service::S5-F11::*");
-
-            // e(iii) Throw 400
+            cacheInvalidator.evictPattern("S5-F10::*");
+            cacheInvalidator.evictPattern("S5-F11::*");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     com.team21.uber.payment.strategy.NoRefundStrategy.REASON_MESSAGE);
         }
-
-        // f. Calculate refund amount via strategy
         com.team21.uber.payment.strategy.RefundResult result =
                 strategy.calculateRefund(payment, strategyRequest);
-
         double refundAmount = result.getAmount();
-
-        // f. Update payment status
         payment.setStatus(PaymentStatus.REFUNDED);
-
-        // g. Update transactionDetails JSONB
         Map<String, Object> details = payment.getTransactionDetails();
         if (details == null) {
             details = new HashMap<>();
@@ -352,11 +281,7 @@ public class PaymentService {
         details.put("refundReason", requestDTO.getReason());
         details.put("refundedAt", LocalDateTime.now().toString());
         payment.setTransactionDetails(details);
-
-        // h. Save
         Payment saved = paymentRepository.save(payment);
-
-        // h. Log REFUNDED event to MongoDB
         Map<String, Object> refundedPayload = new HashMap<>();
         refundedPayload.put("paymentId", saved.getId());
         refundedPayload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
@@ -366,13 +291,7 @@ public class PaymentService {
         refundedPayload.put("refundAmount", refundAmount);
         refundedPayload.put("refundSurgeIncluded", requestDTO.isRefundSurge());
         eventPublisher.notifyObservers("REFUNDED", refundedPayload);
-
-        // i. Invalidate caches
         invalidatePaymentCaches(paymentId);
-        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
-
-        // j. Build response DTO
         RefundResponseDTO response = new RefundResponseDTO();
         response.setPaymentId(saved.getId());
         response.setRideId(saved.getRideId());
@@ -385,7 +304,6 @@ public class PaymentService {
         response.setSurgeFeeIncluded(requestDTO.isRefundSurge());
         response.setTransactionDetails(saved.getTransactionDetails());
         response.setRefundedAt(LocalDateTime.now());
-
         return response;
     }
 
@@ -453,7 +371,6 @@ public class PaymentService {
                 totalDiscount,
                 finalAmount);
     }
-
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
         String rideStatus = paymentRepository.findRideStatusById(rideId);
@@ -467,56 +384,97 @@ public class PaymentService {
         if (paymentRepository.existsByRideIdAndStatus(rideId, PaymentStatus.COMPLETED)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
-        Payment payment = paymentRepository.findByRideIdNative(rideId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "Payment record not found for ride: " + rideId));
-        Map<String, Object> details = new HashMap<>();
-        details.put("method", request.getMethod());
-        details.put("gatewayResponse", "APPROVED");
-        details.put("receiptUrl", "https://receipt.example.com/" + payment.getId());
-        if (request.getCardLastFour() != null) {
-            details.put("cardLastFour", request.getCardLastFour());
+
+        PaymentMethod paymentMethod;
+        try {
+            if (request == null || request.getMethod() == null || request.getMethod().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method is required");
+            }
+
+//            PaymentMethod paymentMethod;
+            try {
+                paymentMethod = PaymentMethod.valueOf(request.getMethod().trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Invalid payment method: " + request.getMethod());
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid payment method: " + request.getMethod());
         }
+
+        if (request.getCardLastFour() != null
+                && !request.getCardLastFour().matches("\\d{4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "cardLastFour must be exactly 4 digits");
+        }
+
+        Object[] rideDetails = paymentRepository.findRideDetailsById(rideId);
+        double amount = 0.0;
+        Long userId = 0L;
+        if (rideDetails != null) {
+            if (rideDetails[0] != null) amount = ((Number) rideDetails[0]).doubleValue();
+            if (rideDetails[1] != null) userId = ((Number) rideDetails[1]).longValue();
+        }
+
         double surgeFee;
         try {
             String metadataJson = paymentRepository.findRideMetadataById(rideId);
-            if (metadataJson != null) {
+            if (metadataJson != null && !metadataJson.isBlank()) {
                 Map<String, Object> metadata = new com.fasterxml.jackson.databind.ObjectMapper()
                         .readValue(metadataJson, new com.fasterxml.jackson.core.type.TypeReference<>() {});
                 Object multiplierObj = metadata.get("surgeMultiplier");
                 if (multiplierObj != null) {
                     double surgeMultiplier = Double.parseDouble(multiplierObj.toString());
-                    double baseFare = payment.getAmount() / surgeMultiplier;
-                    surgeFee = baseFare * (surgeMultiplier - 1);
+                    if (surgeMultiplier > 1.0) {
+                        double baseFare = amount / surgeMultiplier;
+                        surgeFee = baseFare * (surgeMultiplier - 1);
+                    } else {
+                        surgeFee = 0.0;
+                    }
                 } else {
-                    surgeFee = payment.getAmount() * 0.15;
+                    surgeFee = amount * 0.15;
                 }
             } else {
-                surgeFee = payment.getAmount() * 0.15;
+                surgeFee = amount * 0.15;
             }
         } catch (Exception e) {
-            surgeFee = payment.getAmount() * 0.15;
+            surgeFee = amount * 0.15;
         }
-        details.put("surgeFee", surgeFee);
-        String transactionDetailsJson;
-        try {
-            transactionDetailsJson = new com.fasterxml.jackson.databind.ObjectMapper()
-                    .writeValueAsString(details);
-        } catch (Exception e) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to serialize transaction details");
+
+        Map<String, Object> transactionDetails = new HashMap<>();
+        transactionDetails.put("gatewayResponse", "APPROVED");
+        transactionDetails.put("receiptUrl", "https://receipt.example.com/ride-" + rideId);
+        transactionDetails.put("surgeFee", surgeFee);
+        if (request.getCardLastFour() != null) {
+            transactionDetails.put("cardLastFour", request.getCardLastFour());
         }
-        int updated = paymentRepository.processPaymentNative(rideId, request.getMethod(), transactionDetailsJson);
-        if (updated == 0) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Payment update failed");
-        }
-        Payment saved = paymentRepository.findById(payment.getId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Payment not found"));
+
+        final long finalUserId = userId;
+        final double finalAmount = amount;
+        Payment payment = paymentRepository.findByRideIdNative(rideId).orElseGet(() -> {
+            Payment p = new Payment();
+            p.setRideId(rideId);
+            p.setUserId(finalUserId);
+            p.setAmount(finalAmount);
+            p.setCreatedAt(LocalDateTime.now());
+            p.setPaymentCoupons(new ArrayList<>());
+            return p;
+        });
+
+        payment.setStatus(PaymentStatus.COMPLETED);
+        payment.setMethod(paymentMethod);
+        payment.setTransactionDetails(transactionDetails);
+
+        Payment saved = paymentRepository.save(payment);
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("paymentId", saved.getId());
-        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        payload.put("method", saved.getMethod().name());
         payload.put("amount", saved.getAmount());
         eventPublisher.notifyObservers("COMPLETED", payload);
         invalidatePaymentCaches(saved.getId());
+
         return new PaymentDetailsDTO(
                 saved.getId(),
                 saved.getRideId(),
@@ -558,14 +516,14 @@ public class PaymentService {
     }
 
     private void invalidatePaymentCaches(Long id) {
-        cacheInvalidator.evictPattern("payment-service::payment::" + id);
-        cacheInvalidator.evictPattern("payment-service::S5-F1::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F3::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F6::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F8::" + id);
-        cacheInvalidator.evictPattern("payment-service::S5-F9::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
-        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
+        cacheInvalidator.evictPattern("payment::" + id);
+        cacheInvalidator.evictPattern("S5-F1::*");
+        cacheInvalidator.evictPattern("S5-F3::*");
+        cacheInvalidator.evictPattern("S5-F6::*");
+        cacheInvalidator.evictPattern("S5-F8::" + id);
+        cacheInvalidator.evictPattern("S5-F9::*");
+        cacheInvalidator.evictPattern("S5-F10::*");
+        cacheInvalidator.evictPattern("S5-F11::*");
     }
 
     @RestControllerAdvice
@@ -578,5 +536,4 @@ public class PaymentService {
                     .body(Map.of("message", ex.getReason()));
         }
     }
-
 }

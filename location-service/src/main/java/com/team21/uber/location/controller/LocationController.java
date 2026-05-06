@@ -3,6 +3,8 @@ package com.team21.uber.location.controller;
 import com.team21.uber.location.dto.LocationAnalyticsDTO;
 import com.team21.uber.location.dto.LocationTrackingDTO;
 import com.team21.uber.location.dto.LocationTrackingRequest;
+import com.team21.uber.location.exception.ResourceNotFoundException;
+import com.team21.uber.location.repository.DeliveryRepository;
 import com.team21.uber.location.service.LocationAnalyticsService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -37,9 +39,24 @@ import java.util.List;
 public class LocationController {
 
     private final LocationAnalyticsService analyticsService;
+    private final DeliveryRepository deliveryRepository;
 
-    public LocationController(LocationAnalyticsService analyticsService) {
+    public LocationController(LocationAnalyticsService analyticsService,
+                              DeliveryRepository deliveryRepository) {
         this.analyticsService = analyticsService;
+        this.deliveryRepository = deliveryRepository;
+    }
+
+    private void requireDriverExists(String driverId) {
+        Long id;
+        try {
+            id = Long.valueOf(driverId);
+        } catch (NumberFormatException e) {
+            throw new ResourceNotFoundException("Driver not found: " + driverId);
+        }
+        if (!deliveryRepository.driverExists(id)) {
+            throw new ResourceNotFoundException("Driver not found: " + driverId);
+        }
     }
 
     @GetMapping("/analytics")
@@ -56,12 +73,23 @@ public class LocationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(dto);
     }
 
+    @GetMapping("/{driverId}/tracking")
+    public ResponseEntity<List<LocationTrackingDTO>> getTrackingTimeline(
+            @PathVariable String driverId,
+            @RequestParam(required = false) Instant startTime,
+            @RequestParam(required = false) Instant endTime,
+            @RequestParam(required = false, defaultValue = "100") Integer limit) {
+        requireDriverExists(driverId);
+        return ResponseEntity.ok(analyticsService.getTimeline(driverId, startTime, endTime, limit));
+    }
+
     @GetMapping("/{driverId}/timeline")
     public ResponseEntity<List<LocationTrackingDTO>> getTimeline(
             @PathVariable String driverId,
             @RequestParam(required = false) Instant startTime,
             @RequestParam(required = false) Instant endTime,
             @RequestParam(required = false, defaultValue = "100") Integer limit) {
+        requireDriverExists(driverId);
         return ResponseEntity.ok(analyticsService.getTimeline(driverId, startTime, endTime, limit));
     }
 }

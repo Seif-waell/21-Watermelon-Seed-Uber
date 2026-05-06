@@ -26,8 +26,7 @@ public class PaymentMethodBreakdownService {
         this.auditEventRepository = auditEventRepository;
     }
 
-    @Cacheable(value = "payment-service::S5-F11",
-            key = "#startDate.toString() + ':' + #endDate.toString()")
+    @Cacheable(value = "S5-F11", key = "#startDate.toString() + ':' + #endDate.toString()")
     public List<PaymentMethodBreakdownDTO> getMethodBreakdown(
             LocalDate startDate, LocalDate endDate) {
 

@@ -42,6 +42,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
 
+        String authHeader = request.getHeader("Authorization");
+
+        if (authHeader == null || authHeader.isBlank()) {
+            writeUnauthorized(response, "Missing Authorization header");
+            return;
+        }
+
         AuthContext ctx = new AuthContext(request);
 
         AuthHandler head = new TokenExtractionHandler();
@@ -49,26 +56,40 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 .setNext(new UserLoaderHandler(jdbc))
                 .setNext(new RoleAuthorizationHandler());
 
-        head.handle(ctx);
+        try {
+            head.handle(ctx);
+        } catch (Exception ex) {
+            writeUnauthorized(response, "Invalid token");
+            return;
+        }
 
         if (ctx.hasError()) {
-            if (!response.isCommitted()) {
-                response.setStatus(ctx.getErrorStatus());
-                response.setContentType("application/json");
-                response.getWriter().write("{\"error\":\"" + ctx.getErrorMessage() + "\"}");
-                response.getWriter().flush();
-            }
+            writeUnauthorized(response, ctx.getErrorMessage());
             return;
         }
 
         String role = ctx.getRole() == null ? "RIDER" : ctx.getRole();
 
         var auth = new UsernamePasswordAuthenticationToken(
-                ctx.getUserId(), null,
-                List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                ctx.getUserId(),
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_" + role))
+        );
 
         SecurityContextHolder.getContext().setAuthentication(auth);
-
         filterChain.doFilter(request, response);
+    }
+
+    private void writeUnauthorized(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setContentType("application/json");
+        response.getWriter().write("{\"error\":\"" + escapeJson(message) + "\"}");
+    }
+
+    private String escapeJson(String value) {
+        if (value == null) {
+            return "Unauthorized";
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }
