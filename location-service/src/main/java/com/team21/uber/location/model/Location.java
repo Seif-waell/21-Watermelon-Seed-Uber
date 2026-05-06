@@ -2,9 +2,12 @@ package com.team21.uber.location.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
@@ -17,14 +20,15 @@ import java.util.Map;
 
 @Entity
 @Table(name = "locations")
-public class Delivery {
+public class Location {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "driver_id", nullable = false)
-    private Long driverId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "driver_id", nullable = false)
+    private Driver driver;
 
     @Column(nullable = false)
     private Double latitude;
@@ -65,12 +69,24 @@ public class Delivery {
         this.id = id;
     }
 
+    public Driver getDriver() {
+        return driver;
+    }
+
+    public void setDriver(Driver driver) {
+        this.driver = driver;
+    }
+
     public Long getDriverId() {
-        return driverId;
+        return driver == null ? null : driver.getId();
     }
 
     public void setDriverId(Long driverId) {
-        this.driverId = driverId;
+        if (driverId == null) {
+            this.driver = null;
+        } else {
+            this.driver = new Driver(driverId);
+        }
     }
 
     public Double getLatitude() {

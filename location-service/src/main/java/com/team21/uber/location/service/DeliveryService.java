@@ -4,7 +4,7 @@ import com.team21.uber.location.dto.*;
 import com.team21.uber.location.events.EventPublisher;
 import com.team21.uber.location.exception.BadRequestException;
 import com.team21.uber.location.exception.ResourceNotFoundException;
-import com.team21.uber.location.model.Delivery;
+import com.team21.uber.location.model.Location;
 import com.team21.uber.location.repository.DeliveryRepository;
 import jakarta.transaction.Transactional;
 import org.slf4j.Logger;
@@ -60,7 +60,7 @@ public class DeliveryService {
         ensureDriverExists(driverId);
         validateRequest(request);
 
-        Delivery delivery = new Delivery();
+        Location delivery = new Location();
         applyRequest(delivery, driverId, request, false);
         DeliveryResponse response = DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
         publish("DELIVERY_CREATED", driverId, Map.of(
@@ -73,7 +73,7 @@ public class DeliveryService {
     @Transactional
     public DeliveryResponse updateDelivery(Long id, DeliveryRequest request) {
         validateRequest(request);
-        Delivery delivery = findDelivery(id);
+        Location delivery = findDelivery(id);
         applyRequest(delivery, delivery.getDriverId(), request, true);
         DeliveryResponse response = DeliveryResponse.fromEntity(deliveryRepository.save(delivery));
         publish("DELIVERY_UPDATED", delivery.getDriverId(), Map.of(
@@ -85,7 +85,7 @@ public class DeliveryService {
 
     @Transactional
     public void deleteDelivery(Long id) {
-        Delivery delivery = findDelivery(id);
+        Location delivery = findDelivery(id);
         Long driverId = delivery.getDriverId();
         deliveryRepository.delete(delivery);
         publish("DELIVERY_DELETED", driverId, Map.of("deliveryId", String.valueOf(id)));
@@ -94,7 +94,7 @@ public class DeliveryService {
     public DeliveryResponse getLatestDelivery(Long driverId) {
         validateDriverId(driverId);
         ensureDriverExists(driverId);
-        Delivery delivery = deliveryRepository.findTopByDriverIdOrderByTimestampDesc(driverId)
+        Location delivery = deliveryRepository.findTopByDriverIdOrderByTimestampDesc(driverId)
                 .orElseThrow(() -> new ResourceNotFoundException("No locations found for driver id: " + driverId));
         return DeliveryResponse.fromEntity(delivery);
     }
@@ -114,12 +114,12 @@ public class DeliveryService {
                 .toList();
     }
 
-    private Delivery findDelivery(Long id) {
+    private Location findDelivery(Long id) {
         return deliveryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Location not found with id: " + id));
     }
 
-    private void applyRequest(Delivery delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata) {
+    private void applyRequest(Location delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata) {
         delivery.setDriverId(driverId);
         delivery.setLatitude(request.getLatitude());
         delivery.setLongitude(request.getLongitude());
@@ -130,7 +130,7 @@ public class DeliveryService {
         }
     }
 
-    private void applyRequest(Delivery delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata, LocalDateTime timestamp) {
+    private void applyRequest(Location delivery, Long driverId, DeliveryRequest request, boolean preserveExistingMetadata, LocalDateTime timestamp) {
         delivery.setDriverId(driverId);
         delivery.setLatitude(request.getLatitude());
         delivery.setLongitude(request.getLongitude());
@@ -227,7 +227,7 @@ public class DeliveryService {
         return Math.sqrt((latDifference * latDifference) + (lonDifference * lonDifference)) * 111;
     }
 
-    private NearbyDeliveryDTO toNearbyDto(Delivery delivery, double distanceKm) {
+    private NearbyDeliveryDTO toNearbyDto(Location delivery, double distanceKm) {
         NearbyDeliveryDTO dto = new NearbyDeliveryDTO();
         dto.setDriverId(delivery.getDriverId());
         dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
@@ -256,7 +256,7 @@ public class DeliveryService {
             DeliveryRequest update = request.getLocations().get(index);
             validateLocationRequest(update);
 
-            Delivery delivery = new Delivery();
+            Location delivery = new Location();
             applyRequest(delivery, request.getDriverId(), update, false, baseTimestamp.plusSeconds(index));
             savedLocations.add(DeliveryResponse.fromEntity(deliveryRepository.save(delivery)));
         }
@@ -290,7 +290,7 @@ public class DeliveryService {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
-        List<Delivery> locations;
+        List<Location> locations;
         if (driverId != null) {
             validateDriverId(driverId);
             ensureDriverExists(driverId);
@@ -302,9 +302,9 @@ public class DeliveryService {
         return locations.stream().map(DeliveryResponse::fromEntity).toList();
     }
 
-    private List<Delivery> latestLocationsByDriver(List<Delivery> locations) {
-        Map<Long, Delivery> latestByDriver = new LinkedHashMap<>();
-        for (Delivery location : locations) {
+    private List<Location> latestLocationsByDriver(List<Location> locations) {
+        Map<Long, Location> latestByDriver = new LinkedHashMap<>();
+        for (Location location : locations) {
             if (location.getDriverId() != null && !latestByDriver.containsKey(location.getDriverId())) {
                 latestByDriver.put(location.getDriverId(), location);
             }
@@ -352,7 +352,7 @@ public class DeliveryService {
         validateDriverId(driverId);
         ensureDriverExists(driverId);
 
-        List<Delivery> deliveries;
+        List<Location> deliveries;
         if (startDate != null && endDate != null) {
             validateDateRange(startDate, endDate);
             deliveries = deliveryRepository.findByDriverIdAndTimestampBetweenOrderByTimestampAsc(
@@ -381,7 +381,7 @@ public class DeliveryService {
         double totalSpeed = 0.0;
         double maxSpeed = 0.0;
 
-        for (Delivery delivery : deliveries) {
+        for (Location delivery : deliveries) {
             double speed = extractNumericMetadata(delivery.getMetadata(), "speed");
             totalSpeed += speed;
             maxSpeed = Math.max(maxSpeed, speed);
@@ -413,7 +413,7 @@ public class DeliveryService {
                 .toList();
     }
 
-    private DelayedDeliveryDTO toDelayedDto(Delivery delivery) {
+    private DelayedDeliveryDTO toDelayedDto(Location delivery) {
         DelayedDeliveryDTO dto = new DelayedDeliveryDTO();
         dto.setDriverId(delivery.getDriverId());
         dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));

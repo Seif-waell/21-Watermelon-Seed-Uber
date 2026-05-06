@@ -15,7 +15,7 @@ public class SignatureValidationHandler extends AuthHandler {
     @Override
     protected void doHandle(AuthContext ctx) {
         try {
-            var claims = jwtService.parse(ctx.getToken());
+            var claims = jwtService.extractAllClaims(ctx.getToken());
             Object uid = claims.get("uid");
             if (uid == null) uid = claims.get("userId");
             if (uid == null) uid = claims.get("id");

@@ -1,6 +1,6 @@
 package com.team21.uber.location.dto;
 
-import com.team21.uber.location.model.Delivery;
+import com.team21.uber.location.model.Location;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -15,7 +15,7 @@ public class DeliveryResponse {
     private LocalDateTime timestamp;
     private Map<String, Object> metadata;
 
-    public static DeliveryResponse fromEntity(Delivery delivery) {
+    public static DeliveryResponse fromEntity(Location delivery) {
         DeliveryResponse response = new DeliveryResponse();
         response.setId(delivery.getId());
         response.setDriverId(delivery.getDriverId());
