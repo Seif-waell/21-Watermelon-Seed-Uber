@@ -116,8 +116,7 @@ public class PaymentService {
         invalidatePaymentCaches(id);
     }
 
-    @Cacheable(value = "S5-F1", key = "#status + ':' + #start + ':' + #end")
-    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
+    @Cacheable(value = "S5-F1", key = "T(java.util.Objects).toString(#status,'null') + ':' + T(java.util.Objects).toString(#start,'null') + ':' + T(java.util.Objects).toString(#end,'null')")    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
         return paymentRepository.searchByStatusAndDateRange(status, start, end);
     }
 

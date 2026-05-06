@@ -45,11 +45,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     List<Object[]> getCompletedPaymentsByMethod(@Param("userId") Long userId);
 
     @Query(value = """
-        SELECT * FROM payments
-        WHERE created_at BETWEEN :start AND :end
-        AND (:status IS NULL OR status::text = :status)
-        ORDER BY created_at DESC
-        """, nativeQuery = true)
+    SELECT * FROM payments
+    WHERE (:start IS NULL OR created_at >= :start)
+      AND (:end IS NULL OR created_at <= :end)
+      AND (:status IS NULL OR status::text = :status)
+    ORDER BY created_at DESC
+    """, nativeQuery = true)
     List<Payment> searchByStatusAndDateRange(
             @Param("status") String status,
             @Param("start") LocalDateTime start,

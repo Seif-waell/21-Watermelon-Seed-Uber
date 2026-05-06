@@ -1,6 +1,8 @@
 package com.team21.uber.payment.service;
 
 import com.team21.uber.payment.dto.VehicleTypeRevenueDTO;
+import com.team21.uber.payment.events.EventFactory;
+import com.team21.uber.payment.events.EventType;
 import com.team21.uber.payment.events.PaymentAuditEvent;
 import com.team21.uber.payment.events.PaymentAuditEventRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
@@ -13,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -24,7 +27,7 @@ public class AnalyticsService {
     private final PaymentAuditEventRepository auditRepository;
 
     public AnalyticsService(PaymentRepository paymentRepository,
-                             PaymentAuditEventRepository auditRepository) {
+                            PaymentAuditEventRepository auditRepository) {
         this.paymentRepository = paymentRepository;
         this.auditRepository   = auditRepository;
     }
@@ -36,7 +39,7 @@ public class AnalyticsService {
     // every request — including cache hits (spec §10.5.1-f).
     //
     public List<VehicleTypeRevenueDTO> getFareRevenueByVehicleType(LocalDate startDate,
-                                                                    LocalDate endDate) {
+                                                                   LocalDate endDate) {
         // (a) 400 if startDate is after endDate
         if (startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -44,16 +47,15 @@ public class AnalyticsService {
         }
 
         // (f) Audit log — always written, even on cache hits
-        PaymentAuditEvent auditEvent = new PaymentAuditEvent(
-                null,
-                "ANALYTICS_VIEWED",
-                LocalDateTime.now(),
-                Map.of(
-                        "feature",   "S5-F10",
-                        "startDate", startDate.toString(),
-                        "endDate",   endDate.toString()
-                )
-        );
+        Map<String, Object> params = new HashMap<>();
+        params.put("id",        null);
+        params.put("action",    "ANALYTICS_VIEWED");
+        params.put("timestamp", LocalDateTime.now());
+        params.put("feature",   "S5-F10");
+        params.put("startDate", startDate.toString());
+        params.put("endDate",   endDate.toString());
+
+        PaymentAuditEvent auditEvent = (PaymentAuditEvent) EventFactory.createEvent(EventType.PAYMENT_AUDIT, params);
         auditRepository.save(auditEvent);
 
         // Delegate to the cached layer (10-min TTL via CacheConfig "S5-F10")
@@ -68,9 +70,9 @@ public class AnalyticsService {
     @Cacheable(value = "S5-F10", key = "#startDate + ':' + #endDate")
     @Transactional(readOnly = true)
     public List<VehicleTypeRevenueDTO> cachedFareRevenueByVehicleType(LocalDate startDate,
-                                                                       LocalDate endDate) {
+                                                                      LocalDate endDate) {
         // (b) Expand LocalDate to fully-closed timestamp window
-        LocalDateTime start = startDate.atStartOfDay();                          // T00:00:00
+        LocalDateTime start = startDate.atStartOfDay();                              // T00:00:00
         LocalDateTime end   = endDate.atTime(LocalTime.of(23, 59, 59, 999_000_000)); // T23:59:59.999
 
         // (c,d,e) Native SQL: JOIN payments → rides → drivers, filter + group
