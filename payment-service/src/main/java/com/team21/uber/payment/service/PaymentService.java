@@ -369,7 +369,6 @@ public class PaymentService {
                 totalDiscount,
                 finalAmount);
     }
-
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
         String rideStatus = paymentRepository.findRideStatusById(rideId);
@@ -383,24 +382,44 @@ public class PaymentService {
         if (paymentRepository.existsByRideIdAndStatus(rideId, PaymentStatus.COMPLETED)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "already paid");
         }
+
+        PaymentMethod paymentMethod;
+        try {
+            paymentMethod = PaymentMethod.valueOf(request.getMethod());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid payment method: " + request.getMethod());
+        }
+
+        if (request.getCardLastFour() != null
+                && !request.getCardLastFour().matches("\\d{4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "cardLastFour must be exactly 4 digits");
+        }
+
+        Object[] rideDetails = paymentRepository.findRideDetailsById(rideId);
+        double amount = 0.0;
+        Long userId = 0L;
+        if (rideDetails != null) {
+            if (rideDetails[0] != null) amount = ((Number) rideDetails[0]).doubleValue();
+            if (rideDetails[1] != null) userId = ((Number) rideDetails[1]).longValue();
+        }
+
         double surgeFee;
-        double amount;
-        Long userId;
         try {
             String metadataJson = paymentRepository.findRideMetadataById(rideId);
-            Object[] rideDetails = paymentRepository.findRideDetailsById(rideId);
-            amount = rideDetails != null && rideDetails[0] != null
-                    ? ((Number) rideDetails[0]).doubleValue() : 0.0;
-            userId = rideDetails != null && rideDetails[1] != null
-                    ? ((Number) rideDetails[1]).longValue() : 0L;
-            if (metadataJson != null) {
+            if (metadataJson != null && !metadataJson.isBlank()) {
                 Map<String, Object> metadata = new com.fasterxml.jackson.databind.ObjectMapper()
                         .readValue(metadataJson, new com.fasterxml.jackson.core.type.TypeReference<>() {});
                 Object multiplierObj = metadata.get("surgeMultiplier");
                 if (multiplierObj != null) {
                     double surgeMultiplier = Double.parseDouble(multiplierObj.toString());
-                    double baseFare = amount / surgeMultiplier;
-                    surgeFee = baseFare * (surgeMultiplier - 1);
+                    if (surgeMultiplier > 1.0) {
+                        double baseFare = amount / surgeMultiplier;
+                        surgeFee = baseFare * (surgeMultiplier - 1);
+                    } else {
+                        surgeFee = 0.0;
+                    }
                 } else {
                     surgeFee = amount * 0.15;
                 }
@@ -408,13 +427,9 @@ public class PaymentService {
                 surgeFee = amount * 0.15;
             }
         } catch (Exception e) {
-            Object[] rideDetails = paymentRepository.findRideDetailsById(rideId);
-            amount = rideDetails != null && rideDetails[0] != null
-                    ? ((Number) rideDetails[0]).doubleValue() : 0.0;
-            userId = rideDetails != null && rideDetails[1] != null
-                    ? ((Number) rideDetails[1]).longValue() : 0L;
             surgeFee = amount * 0.15;
         }
+
         Map<String, Object> transactionDetails = new HashMap<>();
         transactionDetails.put("gatewayResponse", "APPROVED");
         transactionDetails.put("receiptUrl", "https://receipt.example.com/ride-" + rideId);
@@ -422,8 +437,9 @@ public class PaymentService {
         if (request.getCardLastFour() != null) {
             transactionDetails.put("cardLastFour", request.getCardLastFour());
         }
-        double finalAmount = amount;
-        Long finalUserId = userId;
+
+        final long finalUserId = userId;
+        final double finalAmount = amount;
         Payment payment = paymentRepository.findByRideIdNative(rideId).orElseGet(() -> {
             Payment p = new Payment();
             p.setRideId(rideId);
@@ -433,16 +449,20 @@ public class PaymentService {
             p.setPaymentCoupons(new ArrayList<>());
             return p;
         });
+
         payment.setStatus(PaymentStatus.COMPLETED);
-        payment.setMethod(PaymentMethod.valueOf(request.getMethod()));
+        payment.setMethod(paymentMethod);
         payment.setTransactionDetails(transactionDetails);
+
         Payment saved = paymentRepository.save(payment);
+
         Map<String, Object> payload = new HashMap<>();
         payload.put("paymentId", saved.getId());
-        payload.put("method", saved.getMethod() != null ? saved.getMethod().name() : null);
+        payload.put("method", saved.getMethod().name());
         payload.put("amount", saved.getAmount());
         eventPublisher.notifyObservers("COMPLETED", payload);
         invalidatePaymentCaches(saved.getId());
+
         return new PaymentDetailsDTO(
                 saved.getId(),
                 saved.getRideId(),
