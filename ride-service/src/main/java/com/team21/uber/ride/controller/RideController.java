@@ -12,15 +12,12 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
-
 import java.time.LocalDateTime;
 import org.springframework.http.HttpStatus;
-
-
 import java.util.Map;
 
 @RestController
-@RequestMapping("api/rides")
+@RequestMapping("/api/rides")   // ← fixed: added leading slash
 public class RideController {
 
     private final RideService rideService;
@@ -34,7 +31,7 @@ public class RideController {
         return rideService.updateRideStatus(id, body.get("status"));
     }
 
-    // ── S3-f1 ──────────────────────────────────────────
+    // S3-F1
     @GetMapping("/search")
     public List<Ride> searchRides(
             @RequestParam(required = false) String status,
@@ -80,6 +77,7 @@ public class RideController {
         LocalDateTime end = LocalDateTime.parse(endDate + "T23:59:59");
         return ResponseEntity.ok(rideService.getRideAnalytics(start, end));
     }
+
     // S3-F7
     @PutMapping("/{id}/cancel")
     public ResponseEntity<Void> cancelRide(@PathVariable Long id) {
@@ -101,16 +99,14 @@ public class RideController {
         return ResponseEntity.ok(rideService.getRideDetails(rideId));
     }
 
-    // S3-F11: Record User-Driver Riding Pattern
+    // S3-F11
     @PostMapping("/{rideId}/record-interaction")
     public ResponseEntity<Map<String, Object>> recordInteraction(@PathVariable Long rideId) {
         Map<String, Object> result = rideService.recordInteraction(rideId);
         return ResponseEntity.ok(result);
     }
 
-    // ── Ride CRUD ──────────────────────────────────────────
-
-    // Ride CRUD
+    // CRUD
     @PostMapping
     public ResponseEntity<Ride> createRide(@RequestBody Ride ride) {
         return ResponseEntity.status(HttpStatus.CREATED).body(rideService.createRide(ride));
@@ -137,4 +133,3 @@ public class RideController {
         return ResponseEntity.noContent().build();
     }
 }
-
