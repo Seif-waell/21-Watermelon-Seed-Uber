@@ -4,8 +4,13 @@ import com.team21.uber.ride.auth.AuthContext;
 import com.team21.uber.ride.auth.AuthHandler;
 import com.team21.uber.ride.auth.JwtService;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public class SignatureValidationHandler extends AuthHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(SignatureValidationHandler.class);
+
     private final JwtService jwtService;
 
     public SignatureValidationHandler(JwtService jwtService) {
@@ -36,7 +41,7 @@ public class SignatureValidationHandler extends AuthHandler {
             ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Invalid token");
 
         } catch (Exception e) {
-            e.printStackTrace(); //
+            log.error("Token processing error: {} — {}", e.getClass().getName(), e.getMessage(), e);
             ctx.fail(HttpServletResponse.SC_UNAUTHORIZED, "Token processing error");
         }
     }
