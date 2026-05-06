@@ -208,7 +208,8 @@ public class LocationAnalyticsService {
             try {
                 LocationTrackingEvent row = new LocationTrackingEvent(
                         driverId, now, trackingId,
-                        request.getLatitude(), request.getLongitude(), request.getAccuracy());
+                        request.getLatitude(), request.getLongitude(), request.getAccuracy(),
+                        request.getSpeed(), request.getHeading(), request.getNotes());
                 repo.save(row);
                 success = true;
             } catch (Exception ex) {
@@ -218,12 +219,15 @@ public class LocationAnalyticsService {
             log.warn("Cassandra repository not available; tracking row not persisted for driver {}", driverId);
         }
 
-        // Always emit observer event so Mongo log captures the attempt
         Map<String, Object> details = new HashMap<>();
         details.put("trackingId", trackingId.toString());
+        details.put("driverId", driverId);
         details.put("latitude", request.getLatitude());
         details.put("longitude", request.getLongitude());
         details.put("accuracy", request.getAccuracy());
+        details.put("speed", request.getSpeed());
+        details.put("heading", request.getHeading());
+        details.put("notes", request.getNotes());
         details.put("success", success);
         publish("TRACKING_RECORDED", driverId, Map.of("details", details));
 
@@ -233,6 +237,9 @@ public class LocationAnalyticsService {
                 .latitude(request.getLatitude())
                 .longitude(request.getLongitude())
                 .accuracy(request.getAccuracy())
+                .speed(request.getSpeed())
+                .heading(request.getHeading())
+                .notes(request.getNotes())
                 .timestamp(now)
                 .success(success)
                 .build();
