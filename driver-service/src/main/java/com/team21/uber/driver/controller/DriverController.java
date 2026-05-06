@@ -99,7 +99,10 @@ public class DriverController {
 
     @PutMapping("/{id}/vehicle")
     public ResponseEntity<?> updateVehicleDetails(@PathVariable Long id,
-                                                  @RequestBody Map<String, Object> vehicleDetails) {
+                                                  @RequestBody(required = false) Map<String, Object> vehicleDetails) {
+        if (vehicleDetails == null || vehicleDetails.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Request body must not be empty");
+        }
         Optional<Driver> optionalDriver = driverService.getDriverById(id);
         if (optionalDriver.isEmpty()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Driver not found");
