@@ -1,6 +1,6 @@
 package com.team21.uber.location.repository;
 
-import com.team21.uber.location.model.Delivery;
+import com.team21.uber.location.model.Location;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.Query;
@@ -48,7 +48,7 @@ public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
         return statuses.isEmpty() ? null : statuses.getFirst();
     }
     @Override
-    public List<Delivery> searchByMetadata(String key, String operator, String value) {
+    public List<Location> searchByMetadata(String key, String operator, String value) {
         String query = switch (operator.toLowerCase()) {
             case "eq" -> """
                     SELECT *
@@ -74,7 +74,7 @@ public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
             default -> throw new IllegalArgumentException("Unsupported operator: " + operator);
         };
 
-        Query nativeQuery = entityManager.createNativeQuery(query, Delivery.class);
+        Query nativeQuery = entityManager.createNativeQuery(query, Location.class);
         nativeQuery.setParameter("key", key);
 
         if ("eq".equalsIgnoreCase(operator)) {
@@ -84,7 +84,7 @@ public class DeliveryQueryRepositoryImpl implements DeliveryQueryRepository {
         }
 
         @SuppressWarnings("unchecked")
-        List<Delivery> deliveries = nativeQuery.getResultList();
+        List<Location> deliveries = nativeQuery.getResultList();
         return deliveries;
     }
     private boolean tableExists(String tableName) {
