@@ -4,7 +4,6 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.stereotype.Service;
-
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
@@ -21,8 +20,8 @@ public class JwtService {
         long now = System.currentTimeMillis();
         long exp = JwtConfigurationManager.getInstance().getExpirationMs();
         return Jwts.builder()
-                .subject(String.valueOf(userId))
-                .claim("email", email)
+                .subject(email)                // <-- Changed from userId string to email
+                .claim("uid", userId)          // <-- Added explicit numeric uid claim
                 .claim("role", role)
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + exp))
@@ -39,7 +38,14 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        return Long.valueOf(parse(token).getSubject());
+        // <-- Extract from the "uid" claim instead of the subject line
+        Object uid = parse(token).get("uid");
+        if (uid == null) return null;
+        return ((Number) uid).longValue();
+    }
+
+    public String extractEmail(String token) {
+        return parse(token).getSubject();
     }
 
     public String extractRole(String token) {
