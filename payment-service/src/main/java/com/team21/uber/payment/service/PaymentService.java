@@ -202,6 +202,7 @@ public class PaymentService {
         paymentCoupon.setDiscountApplied(discount);
         paymentCoupon.setAppliedAt(LocalDateTime.now());
         coupon.setCurrentUses(coupon.getCurrentUses() + 1);
+        couponRepository.save(coupon);
         paymentCouponRepository.save(paymentCoupon);
         couponRepository.save(coupon);
         Map<String, Object> payload = new HashMap<>();
@@ -385,7 +386,17 @@ public class PaymentService {
 
         PaymentMethod paymentMethod;
         try {
-            paymentMethod = PaymentMethod.valueOf(request.getMethod());
+            if (request == null || request.getMethod() == null || request.getMethod().isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment method is required");
+            }
+
+//            PaymentMethod paymentMethod;
+            try {
+                paymentMethod = PaymentMethod.valueOf(request.getMethod().trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Invalid payment method: " + request.getMethod());
+            }
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid payment method: " + request.getMethod());
