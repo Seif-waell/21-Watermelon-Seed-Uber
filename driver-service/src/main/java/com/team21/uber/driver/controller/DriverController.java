@@ -201,7 +201,7 @@ public class DriverController {
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 
     @GetMapping("/documents/expired")
-    public ResponseEntity<List<DriverDocumentAlertDTO>> getExpiredDocuments() {
+    public ResponseEntity<List <DriverDocumentAlertDTO>> getExpiredDocuments() {
         return ResponseEntity.ok(driverService.getDriversWithExpiredDocuments());
     }
 

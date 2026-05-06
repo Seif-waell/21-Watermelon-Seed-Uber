@@ -536,12 +536,13 @@ public class DriverService {
                     // return new DriverExpiredDocument(
                     //         driver.getId(), driver.getName(), driver.getStatus(), expired);
                     return DriverDocumentAlertDTO.builder()
-                        .driverId(driver.getId())
-                        .name(driver.getName())
-                        .status(driver.getStatus())
-                        .expiredDocuments(expired)
-                        .expiredCount(expired.size())
-                        .build();
+                
+                    .driverId(driver.getId())
+                    .driverName(driver.getName())
+                    .status(driver.getStatus())
+                    .expiredDocuments(expired)
+                    .expiredCount(expired.size())
+                    .build();
                 })
                 .collect(Collectors.toList());
     }

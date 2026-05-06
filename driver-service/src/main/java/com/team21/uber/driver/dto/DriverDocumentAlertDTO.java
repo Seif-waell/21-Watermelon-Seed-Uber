@@ -26,8 +26,8 @@ public class DriverDocumentAlertDTO {
  
     public Long getDriverId()                          { return driverId; }
     public String getDriverName()                          { return driverName;}
-    public DriverStatus getStatus()                    { return driverStatus; }
-    public List<DocumentType> getExpiredDocumentTypes() { return expiredDocuments; }
+    public DriverStatus getDriverStatus()                    { return driverStatus; }
+    public List<DocumentType> getExpiredDocuments() { return expiredDocuments; }
     public int getExpiredCount ()                       { return expiredCount;}
  
     public static Builder builder() {
@@ -42,7 +42,7 @@ public class DriverDocumentAlertDTO {
             return this;
         }
  
-        public Builder name(String name) {
+        public Builder driverName(String name) {
             dto.driverName = name;
             return this;
         }
