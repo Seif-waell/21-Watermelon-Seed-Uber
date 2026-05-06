@@ -257,31 +257,7 @@ public class DriverService {
         }
     }
 
-    // ── S2-F12: Driver Performance Dashboard ─────────────────────
-    public DriverDashboardDTO getDriverDashboard(Long driverId) {
-
-        Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
-
-        List<Object[]> stats = driverRepository.getDriverRideStats(driverId);
-        Object[] row = stats.isEmpty() ? new Object[]{0L, 0.0, 0.0} : stats.get(0);
-
-        Long totalRides      = row[0] != null ? ((Number) row[0]).longValue()  : 0L;
-        Double totalEarnings = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
-        Double avgFare       = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
-
-        publish("DASHBOARD_VIEWED", driverId, Map.of());
-
-        return DriverDashboardDTO.builder()
-                .driverId(driver.getId())
-                .name(driver.getName())
-                .totalRides(totalRides)
-                .totalEarnings(totalEarnings)
-                .averageRideFare(avgFare)
-                .averageRating(driver.getRating())
-                .totalRatings(driver.getTotalRatings())
-                .build();
-    }
+    
 
     // ── S2-F11: Index Driver into Elasticsearch ──────────────
 

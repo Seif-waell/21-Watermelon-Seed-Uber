@@ -66,13 +66,7 @@ public class DriverController {
         return ResponseEntity.ok(driverService.searchDrivers(status, minRating, maxRating));
     }
 
-    // ── S2-F12: Driver Performance Dashboard ─────────────────────
-    @GetMapping("/{id}/dashboard")
-    public ResponseEntity<DriverDashboardDTO> getDriverDashboard(@PathVariable Long id) {
-        // ALWAYS log (even cache hits)
-        driverService.publish("DASHBOARD_VIEWED", id, Map.of());
-        return ResponseEntity.ok(driverService.getDriverDashboard(id));
-    }
+   
 
     // ── S2-F10: Full-Text Driver Search (Elasticsearch) ──────────
 
