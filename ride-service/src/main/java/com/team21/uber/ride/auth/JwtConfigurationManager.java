@@ -1,25 +1,29 @@
 package com.team21.uber.ride.auth;
 
 /**
- * Holds shared JWT configuration. Single instance across the JVM.
- * Reads from environment variables; falls back to dev defaults.
+ * Classical GoF Singleton — NOT a Spring bean (@Component absent).
+ * Config is pushed in by a Spring @Configuration bridge on startup,
+ * so application.yml values and env-var overrides are both respected.
  */
 public final class JwtConfigurationManager {
 
     private static volatile JwtConfigurationManager instance;
 
-    private final String secret;
-    private final long expirationMs;
+    private volatile String secret;
+    private volatile long expirationMs;
 
     private JwtConfigurationManager() {
+        // Fallback defaults — overwritten by initConfig() during Spring startup
         String envSecret = System.getenv("JWT_SECRET");
-        this.secret = (envSecret == null || envSecret.isBlank())
-                ? "dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF"
-                : envSecret;
+        this.secret = (envSecret != null && !envSecret.isBlank())
+                ? envSecret
+                : "dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF";
+
         String envExp = System.getenv("JWT_EXPIRATION_MS");
         long parsedExp = 86_400_000L;
         if (envExp != null && !envExp.isBlank()) {
-            try { parsedExp = Long.parseLong(envExp); } catch (NumberFormatException ignored) {}
+            try { parsedExp = Long.parseLong(envExp); }
+            catch (NumberFormatException ignored) {}
         }
         this.expirationMs = parsedExp;
     }
@@ -35,6 +39,16 @@ public final class JwtConfigurationManager {
             }
         }
         return local;
+    }
+
+    /**
+     * Called once by JwtConfigBridge @PostConstruct.
+     * Overwrites env-var defaults with the resolved Spring value,
+     * which already merges application.yml + env-var overrides.
+     */
+    public static void initConfig(String secret, long expirationMs) {
+        getInstance().secret = secret;
+        getInstance().expirationMs = expirationMs;
     }
 
     public String getSecret() { return secret; }
