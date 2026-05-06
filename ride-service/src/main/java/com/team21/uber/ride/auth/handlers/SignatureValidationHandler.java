@@ -17,7 +17,12 @@ public class SignatureValidationHandler extends AuthHandler {
         try {
             var claims = jwtService.parse(ctx.getToken());
 
-            ctx.setUserId(((Number) claims.get("uid")).longValue());
+            Object uid = claims.get("uid");
+            if (uid instanceof Number) {
+                ctx.setUserId(((Number) uid).longValue());
+            } else if (uid != null) {
+                try { ctx.setUserId(Long.valueOf(uid.toString())); } catch (NumberFormatException ignored) {}
+            }
             ctx.setEmail(claims.getSubject());
             ctx.setRole((String) claims.get("role"));
 
