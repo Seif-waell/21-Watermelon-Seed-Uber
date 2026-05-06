@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Repository
 public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
@@ -58,4 +59,23 @@ public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
     RETURN DISTINCT recommended LIMIT 10
 """)
     List<DriverNode> recommendDrivers(@Param("userId") Long userId);
+
+    @Query("""
+        MATCH (target:User {userId: $userId})-[:RODE_WITH]->(shared:Driver)
+        MATCH (similar:User)-[:RODE_WITH]->(shared)
+        WHERE similar.userId <> $userId
+        MATCH (similar)-[:RODE_WITH]->(recommended:Driver)
+        WHERE NOT (target)-[:RODE_WITH]->(recommended)
+        RETURN recommended.driverId   AS driverId,
+               recommended.name       AS driverName,
+               recommended.vehicleType AS vehicleType,
+               count(DISTINCT similar) AS score
+        ORDER BY score DESC
+        LIMIT $limit
+    """)
+    List<Map<String, Object>> findRecommendationsForUser(
+            @Param("userId") Long userId,
+            @Param("limit") int limit
+    );
+
 }
