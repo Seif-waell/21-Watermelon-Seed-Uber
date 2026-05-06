@@ -21,8 +21,8 @@ public class JwtService {
         long now = System.currentTimeMillis();
         long exp = JwtConfigurationManager.getInstance().getExpirationMs();
         return Jwts.builder()
-                .subject(String.valueOf(userId))
-                .claim("email", email)
+                .subject(email)
+                .claim("uid", userId)
                 .claim("role", role)
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + exp))
@@ -39,7 +39,12 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        return Long.valueOf(parse(token).getSubject());
+        Object uid = parse(token).get("uid");
+        return uid == null ? null : Long.valueOf(uid.toString());
+    }
+
+    public String extractEmail(String token) {
+        return parse(token).getSubject();
     }
 
     public String extractRole(String token) {
