@@ -2,8 +2,17 @@ package com.team21.uber.driver.dto;
 
 import com.team21.uber.driver.model.DocumentType;
 import com.team21.uber.driver.model.DriverStatus;
+import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+
 import java.util.List;
 
+@JsonPropertyOrder({
+    "driverId",
+    "driverName",
+    "driverStatus",
+    "expiredDocuments",
+    "expiredCount"
+})
 public class DriverDocumentAlertDTO {
  
     private Long driverId;
