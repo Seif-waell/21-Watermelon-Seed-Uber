@@ -1,7 +1,14 @@
+#autoconfigure:
+#  exclude: ${SPRING_AUTOCONFIGURE_EXCLUDE:org.springframework.boot.mongodb.autoconfigure.MongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoAutoConfiguration,org.springframework.boot.data.mongodb.autoconfigure.DataMongoRepositoriesAutoConfiguration}
+
 spring:
   cache:
     type: redis
 
+  security:
+    user:
+      name: disabled
+      password: disabled
   application:
     name: payment-service
 
@@ -21,16 +28,18 @@ spring:
   data:
     rest:
       base-path: /api/data-rest
-    mongodb:
-      uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/ubermongo?authSource=admin}
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${SPRING_DATA_REDIS_PASSWORD:redispass}
+
+
+  mongodb:
+    uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/ubermongo?authSource=admin}
 
 server:
   port: 8080
 
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF}
-  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  expiration: ${JWT_EXPIRATION:86400000}
