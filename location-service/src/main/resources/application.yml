@@ -21,6 +21,10 @@ spring:
     port: ${SPRING_CASSANDRA_PORT:9042}
     local-datacenter: ${SPRING_CASSANDRA_LOCAL_DATACENTER:datacenter1}
     schema-action: CREATE_IF_NOT_EXISTS
+    request-timeout: ${SPRING_CASSANDRA_REQUEST_TIMEOUT:30s}
+    connection:
+      connect-timeout: 30s
+      init-query-timeout: 30s
 
 server:
   port: 8080
