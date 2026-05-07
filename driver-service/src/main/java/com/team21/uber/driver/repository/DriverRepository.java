@@ -78,4 +78,6 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
             @Param("type") String type,
             @Param("status") String status
     );
+   
+
 }

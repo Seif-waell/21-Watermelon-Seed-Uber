@@ -66,13 +66,7 @@ public class DriverController {
         return ResponseEntity.ok(driverService.searchDrivers(status, minRating, maxRating));
     }
 
-    // ── S2-F12: Driver Performance Dashboard ─────────────────────
-    @GetMapping("/{id}/dashboard")
-    public ResponseEntity<DriverDashboardDTO> getDriverDashboard(@PathVariable Long id) {
-        // ALWAYS log (even cache hits)
-        driverService.publish("DASHBOARD_VIEWED", id, Map.of());
-        return ResponseEntity.ok(driverService.getDriverDashboard(id));
-    }
+   
 
     // ── S2-F10: Full-Text Driver Search (Elasticsearch) ──────────
 
@@ -94,6 +88,14 @@ public class DriverController {
             @PathVariable Long id) {
         return ResponseEntity.ok(driverService.indexDriver(id, "explicit"));
     }
+    // ── S2-F12: Driver Performance Dashboard ─────────────────────
+    @GetMapping("/{id}/dashboard")
+    public ResponseEntity<DriverDashboardDTO> getDriverDashboard(@PathVariable Long id) {
+            // ALWAYS log (even cache hits)
+            driverService.publish("DASHBOARD_VIEWED", id, Map.of());
+        return ResponseEntity.ok(driverService.getDriverDashboard(id));
+    }
+
 
     // ── S2-F2: Update Vehicle Details ────────────────────────────
 
@@ -199,7 +201,7 @@ public class DriverController {
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 
     @GetMapping("/documents/expired")
-    public ResponseEntity<List<DriverExpiredDocument>> getExpiredDocuments() {
+    public ResponseEntity<List <DriverDocumentAlertDTO>> getExpiredDocuments() {
         return ResponseEntity.ok(driverService.getDriversWithExpiredDocuments());
     }
 
