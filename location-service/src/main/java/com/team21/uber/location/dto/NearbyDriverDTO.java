@@ -1,15 +1,12 @@
 package com.team21.uber.location.dto;
 
-import java.time.LocalDateTime;
-
-public class DelayedDeliveryDTO {
+public class NearbyDriverDTO {
 
     private Long driverId;
     private String driverName;
     private Double latitude;
     private Double longitude;
-    private Double lastSpeed;
-    private LocalDateTime lastUpdated;
+    private Double distanceKm;
 
     public Long getDriverId() {
         return driverId;
@@ -43,20 +40,12 @@ public class DelayedDeliveryDTO {
         this.longitude = longitude;
     }
 
-    public Double getLastSpeed() {
-        return lastSpeed;
+    public Double getDistanceKm() {
+        return distanceKm;
     }
 
-    public void setLastSpeed(Double lastSpeed) {
-        this.lastSpeed = lastSpeed;
-    }
-
-    public LocalDateTime getLastUpdated() {
-        return lastUpdated;
-    }
-
-    public void setLastUpdated(LocalDateTime lastUpdated) {
-        this.lastUpdated = lastUpdated;
+    public void setDistanceKm(Double distanceKm) {
+        this.distanceKm = distanceKm;
     }
 
     public static Builder builder() { return new Builder(); }
@@ -66,24 +55,21 @@ public class DelayedDeliveryDTO {
         private String driverName;
         private Double latitude;
         private Double longitude;
-        private Double lastSpeed;
-        private LocalDateTime lastUpdated;
+        private Double distanceKm;
 
         public Builder driverId(Long v) { this.driverId = v; return this; }
         public Builder driverName(String v) { this.driverName = v; return this; }
         public Builder latitude(Double v) { this.latitude = v; return this; }
         public Builder longitude(Double v) { this.longitude = v; return this; }
-        public Builder lastSpeed(Double v) { this.lastSpeed = v; return this; }
-        public Builder lastUpdated(LocalDateTime v) { this.lastUpdated = v; return this; }
+        public Builder distanceKm(Double v) { this.distanceKm = v; return this; }
 
-        public DelayedDeliveryDTO build() {
-            DelayedDeliveryDTO dto = new DelayedDeliveryDTO();
+        public NearbyDriverDTO build() {
+            NearbyDriverDTO dto = new NearbyDriverDTO();
             dto.setDriverId(driverId);
             dto.setDriverName(driverName);
             dto.setLatitude(latitude);
             dto.setLongitude(longitude);
-            dto.setLastSpeed(lastSpeed);
-            dto.setLastUpdated(lastUpdated);
+            dto.setDistanceKm(distanceKm);
             return dto;
         }
     }

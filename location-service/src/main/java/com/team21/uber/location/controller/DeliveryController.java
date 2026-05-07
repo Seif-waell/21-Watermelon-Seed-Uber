@@ -60,7 +60,7 @@ public class DeliveryController {
     }
 
     @GetMapping("/nearby")
-    public ResponseEntity<List<NearbyDeliveryDTO>> getNearbyDeliveries(@RequestParam double lat,
+    public ResponseEntity<List<NearbyDriverDTO>> getNearbyDeliveries(@RequestParam double lat,
                                                                        @RequestParam double lon,
                                                                        @RequestParam double radiusKm) {
         return ResponseEntity.ok(deliveryService.findNearbyDeliveries(lat, lon, radiusKm));
@@ -89,14 +89,14 @@ public class DeliveryController {
     }
 
     @GetMapping("/driver/{driverId}/summary")
-    public ResponseEntity<DeliveryPerformanceDTO> getDriverSummary(@PathVariable Long driverId,
+    public ResponseEntity<DriverMovementSummaryDTO> getDriverSummary(@PathVariable Long driverId,
                                                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
                                                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         return ResponseEntity.ok(deliveryService.getDriverSummary(driverId, startDate, endDate));
     }
 
     @GetMapping("/stationary") // f9
-    public ResponseEntity<List<DelayedDeliveryDTO>> getStationaryDrivers(@RequestParam double maxSpeed,
+    public ResponseEntity<List<StationaryDriverDTO>> getStationaryDrivers(@RequestParam double maxSpeed,
                                                                          @RequestParam long sinceMinutes) {
         return ResponseEntity.ok(deliveryService.findDelayedDeliveries(maxSpeed, sinceMinutes));
     }
