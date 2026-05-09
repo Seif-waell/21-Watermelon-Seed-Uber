@@ -109,8 +109,8 @@ public class LocationAnalyticsService {
         Map<String, Object> details = new HashMap<>();
         details.put("startDate", startDate.toString());
         details.put("endDate", endDate.toString());
-        details.put("totalTrackingPoints", dto.getTotalTrackingPoints());
-        details.put("driversTracked", dto.getDriversTracked());
+        details.put("totalLocationEvents", dto.getTotalLocationEvents());
+        details.put("activeDrivers", dto.getActiveDrivers());
         publish("ANALYTICS_VIEWED", null, Map.of("details", details));
 
         return dto;

@@ -60,7 +60,7 @@ public class CassandraKeyspaceConfig {
     }
 
     private void ensureTrackingSchema(CqlSession session) {
-        session.execute("CREATE TABLE IF NOT EXISTS " + keyspace + ".location_tracking ("
+        session.execute("CREATE TABLE IF NOT EXISTS " + keyspace + ".location_tracking_events ("
                 + "driver_id text, "
                 + "timestamp timestamp, "
                 + "tracking_id uuid, "
@@ -80,7 +80,7 @@ public class CassandraKeyspaceConfig {
 
     private void addColumnIfMissing(CqlSession session, String column, String cqlType) {
         try {
-            session.execute("ALTER TABLE " + keyspace + ".location_tracking ADD " + column + " " + cqlType);
+            session.execute("ALTER TABLE " + keyspace + ".location_tracking_events ADD " + column + " " + cqlType);
         } catch (Exception ignored) {
             // column already present
         }

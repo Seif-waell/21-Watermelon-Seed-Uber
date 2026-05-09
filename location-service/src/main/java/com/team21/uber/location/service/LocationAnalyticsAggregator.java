@@ -55,10 +55,12 @@ public class LocationAnalyticsAggregator {
         Instant startInstant = startLdt.toInstant(ZoneOffset.UTC);
         Instant endInstant = endLdt.toInstant(ZoneOffset.UTC);
 
-        long totalTrackingPoints = 0L;
+        long totalLocationEvents = 0L;
         Set<String> drivers = new HashSet<>();
         List<Map<String, Object>> geographicCoverage = new ArrayList<>();
-        Map<Integer, Long> hourCounts = new LinkedHashMap<>();
+        Map<Integer, Long> eventsByHour = new LinkedHashMap<>();
+        double speedSum = 0.0;
+        long speedSamples = 0L;
 
         LocationTrackingRepository trackingRepo = trackingRepoProvider.getIfAvailable();
         if (trackingRepo != null) {
@@ -71,7 +73,7 @@ public class LocationAnalyticsAggregator {
                     LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
                     if (dto == null) continue;
 
-                    totalTrackingPoints++;
+                    totalLocationEvents++;
                     if (dto.getDriverId() != null) drivers.add(dto.getDriverId());
 
                     if (dto.getLatitude() != null && dto.getLongitude() != null) {
@@ -82,8 +84,13 @@ public class LocationAnalyticsAggregator {
                         geographicCoverage.add(entry);
                     }
 
+                    if (dto.getSpeed() != null) {
+                        speedSum += dto.getSpeed();
+                        speedSamples++;
+                    }
+
                     int hour = row.getTimestamp().atZone(ZoneOffset.UTC).getHour();
-                    hourCounts.merge(hour, 1L, Long::sum);
+                    eventsByHour.merge(hour, 1L, Long::sum);
                 }
             } catch (Exception ex) {
                 log.warn("Cassandra unavailable for analytics: {}", ex.getMessage());
@@ -100,29 +107,20 @@ public class LocationAnalyticsAggregator {
                     Map<String, Object> adapted = mongoDocumentAdapter.adapt(ev);
                     Object did = adapted.get("driverId");
                     if (did != null) drivers.add(String.valueOf(did));
-                    int hour = ev.getTimestamp().getHour();
-                    hourCounts.merge(hour, 1L, Long::sum);
                 }
             } catch (Exception ex) {
                 log.warn("Mongo unavailable for analytics: {}", ex.getMessage());
             }
         }
 
-        List<Map<String, Object>> peakHours = hourCounts.entrySet().stream()
-                .sorted(Map.Entry.<Integer, Long>comparingByValue().reversed())
-                .map(e -> {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("hour", e.getKey());
-                    m.put("count", e.getValue());
-                    return m;
-                })
-                .toList();
+        double averageSpeed = speedSamples > 0 ? speedSum / speedSamples : 0.0;
 
         return LocationAnalyticsDTO.builder()
-                .totalTrackingPoints(totalTrackingPoints)
-                .driversTracked(drivers.size())
+                .totalLocationEvents(totalLocationEvents)
+                .activeDrivers(drivers.size())
+                .averageSpeed(averageSpeed)
+                .eventsByHour(eventsByHour)
                 .geographicCoverage(geographicCoverage)
-                .peakHours(peakHours)
                 .build();
     }
 

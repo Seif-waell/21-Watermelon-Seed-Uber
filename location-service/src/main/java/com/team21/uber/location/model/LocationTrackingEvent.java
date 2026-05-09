@@ -8,7 +8,7 @@ import org.springframework.data.cassandra.core.mapping.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-@Table("location_tracking")
+@Table("location_tracking_events")
 public class LocationTrackingEvent {
 
     @PrimaryKeyColumn(name = "driver_id", type = PrimaryKeyType.PARTITIONED)
