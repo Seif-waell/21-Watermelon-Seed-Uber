@@ -83,14 +83,28 @@ public class RideService {
 
 
     // S3-F1
-    public List<Ride> searchRides(String status, LocalDate startDate, LocalDate endDate) {
-        LocalDateTime start = startDate.atStartOfDay();
-        LocalDateTime end = endDate.atTime(23, 59, 59);
-        if (status != null) {
-            RideStatus rideStatus = RideStatus.valueOf(status.toUpperCase());
-            return rideRepository.findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(rideStatus, start, end);
+    public List<Ride> searchRides(String status, Long userId, Long driverId,
+                                  LocalDate startDate, LocalDate endDate) {
+        LocalDateTime start = startDate == null ? LocalDateTime.of(1970, 1, 1, 0, 0) : startDate.atStartOfDay();
+        LocalDateTime end = endDate == null ? LocalDateTime.now().plusYears(10).withHour(23).withMinute(59).withSecond(59) : endDate.atTime(23, 59, 59);
+        RideStatus rideStatus = null;
+        if (status != null && !status.isBlank()) {
+            try {
+                rideStatus = RideStatus.valueOf(status.toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid status: " + status);
+            }
         }
-        return rideRepository.findByRequestedAtBetweenOrderByRequestedAtDesc(start, end);
+        List<Ride> base;
+        if (rideStatus != null) {
+            base = rideRepository.findByStatusAndRequestedAtBetweenOrderByRequestedAtDesc(rideStatus, start, end);
+        } else {
+            base = rideRepository.findByRequestedAtBetweenOrderByRequestedAtDesc(start, end);
+        }
+        return base.stream()
+                .filter(r -> userId == null || (r.getUserId() != null && r.getUserId().equals(userId)))
+                .filter(r -> driverId == null || (r.getDriverId() != null && r.getDriverId().equals(driverId)))
+                .toList();
     }
 
     // S3-F2

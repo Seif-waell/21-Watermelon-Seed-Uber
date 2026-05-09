@@ -38,9 +38,11 @@ public class RideController {
     @GetMapping("/search")
     public List<Ride> searchRides(
             @RequestParam(required = false) String status,
-            @RequestParam LocalDate startDate,
-            @RequestParam LocalDate endDate) {
-        return rideService.searchRides(status, startDate, endDate);
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Long driverId,
+            @RequestParam(required = false) LocalDate startDate,
+            @RequestParam(required = false) LocalDate endDate) {
+        return rideService.searchRides(status, userId, driverId, startDate, endDate);
     }
 
     // S3-F2
@@ -91,7 +93,34 @@ public class RideController {
     @PostMapping("/{rideId}/stops")
     public ResponseEntity<Ride> addStops(
             @PathVariable Long rideId,
-            @RequestBody List<AddStopRequest> stops) {
+            @RequestBody Object body) {
+        List<AddStopRequest> stops = new java.util.ArrayList<>();
+        java.util.List<?> raw = null;
+        if (body instanceof java.util.List<?> l) {
+            raw = l;
+        } else if (body instanceof java.util.Map<?, ?> m && m.get("stops") instanceof java.util.List<?> l2) {
+            raw = l2;
+        }
+        if (raw != null) {
+            for (Object o : raw) {
+                if (!(o instanceof java.util.Map<?, ?> m)) continue;
+                AddStopRequest req = new AddStopRequest();
+                Object lat = m.get("latitude");
+                Object lon = m.get("longitude");
+                Object addr = m.get("address");
+                Object meta = m.get("metadata");
+                if (lat == null || lon == null) continue;
+                if (lat instanceof Number n) req.setLatitude(n.doubleValue());
+                if (lon instanceof Number n) req.setLongitude(n.doubleValue());
+                if (addr != null) req.setAddress(addr.toString());
+                if (meta instanceof java.util.Map<?, ?> mm) {
+                    java.util.Map<String, Object> typed = new java.util.HashMap<>();
+                    mm.forEach((k, v) -> typed.put(String.valueOf(k), v));
+                    req.setMetadata(typed);
+                }
+                stops.add(req);
+            }
+        }
         return ResponseEntity.ok(rideService.addStops(rideId, stops));
     }
 
