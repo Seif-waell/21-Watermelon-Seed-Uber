@@ -154,30 +154,62 @@ public class LocationAnalyticsAggregator {
                 .build();
     }
 
-    @Cacheable(cacheNames = "dto-10m",
-            key = "'timeline:' + #driverId + ':' + #startTime + ':' + #endTime + ':' + #limit")
     public List<LocationTrackingDTO> aggregateTimeline(String driverId, Instant startTime, Instant endTime, Integer limit) {
-        LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
-        if (repo == null) return List.of();
-        try {
-            List<LocationTrackingEvent> rows;
-            if (startTime != null && endTime != null) {
-                rows = repo.findByDriverIdAndTimestampRange(driverId, startTime, endTime);
-            } else {
-                rows = repo.findByDriverId(driverId);
+        List<LocationTrackingDTO> result = new ArrayList<>();
+
+        Long driverIdLong = null;
+        try { driverIdLong = Long.valueOf(driverId); } catch (NumberFormatException ignored) {}
+
+        if (driverIdLong != null) {
+            try {
+                LocalDateTime startLdt = startTime == null ? LocalDateTime.of(1970, 1, 1, 0, 0)
+                        : LocalDateTime.ofInstant(startTime, ZoneOffset.UTC);
+                LocalDateTime endLdt = endTime == null ? LocalDateTime.now().plusYears(10)
+                        : LocalDateTime.ofInstant(endTime, ZoneOffset.UTC);
+                List<Location> locations = deliveryRepository
+                        .findByDriver_IdAndTimestampBetweenOrderByTimestampAsc(driverIdLong, startLdt, endLdt);
+                for (Location loc : locations) {
+                    if (loc == null) continue;
+                    Double speed = null;
+                    Map<String, Object> meta = loc.getMetadata();
+                    if (meta != null && meta.get("speed") instanceof Number n) speed = n.doubleValue();
+                    LocationTrackingDTO dto = LocationTrackingDTO.builder()
+                            .trackingId(null)
+                            .driverId(driverId)
+                            .latitude(loc.getLatitude())
+                            .longitude(loc.getLongitude())
+                            .speed(speed)
+                            .timestamp(loc.getTimestamp() == null ? null : loc.getTimestamp().toInstant(ZoneOffset.UTC))
+                            .success(true)
+                            .build();
+                    result.add(dto);
+                }
+            } catch (Exception ex) {
+                log.warn("Postgres timeline query failed: {}", ex.getMessage());
             }
-            List<LocationTrackingDTO> result = new ArrayList<>();
-            for (LocationTrackingEvent row : rows) {
-                LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
-                if (dto != null) result.add(dto);
-            }
-            result.sort(Comparator.comparing(LocationTrackingDTO::getTimestamp,
-                    Comparator.nullsLast(Comparator.reverseOrder())));
-            int max = (limit == null || limit <= 0) ? result.size() : Math.min(limit, result.size());
-            return new ArrayList<>(result.subList(0, max));
-        } catch (Exception ex) {
-            log.warn("Cassandra unavailable for timeline: {}", ex.getMessage());
-            return List.of();
         }
+
+        LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
+        if (repo != null) {
+            try {
+                List<LocationTrackingEvent> rows;
+                if (startTime != null && endTime != null) {
+                    rows = repo.findByDriverIdAndTimestampRange(driverId, startTime, endTime);
+                } else {
+                    rows = repo.findByDriverId(driverId);
+                }
+                for (LocationTrackingEvent row : rows) {
+                    LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
+                    if (dto != null) result.add(dto);
+                }
+            } catch (Exception ex) {
+                log.warn("Cassandra unavailable for timeline: {}", ex.getMessage());
+            }
+        }
+
+        result.sort(Comparator.comparing(LocationTrackingDTO::getTimestamp,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        int max = (limit == null || limit <= 0) ? result.size() : Math.min(limit, result.size());
+        return new ArrayList<>(result.subList(0, max));
     }
 }

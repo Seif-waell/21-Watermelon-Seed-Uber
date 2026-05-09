@@ -8,7 +8,9 @@ import com.team21.uber.ride.dto.RideDetailsDTO;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.service.RideService;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.ResponseEntity;
@@ -128,6 +130,17 @@ public class RideController {
     @GetMapping("/{rideId}/details")
     public ResponseEntity<RideDetailsDTO> getRideDetails(@PathVariable Long rideId) {
         return ResponseEntity.ok(rideService.getRideDetails(rideId));
+    }
+
+    // S3-F12 stub: recommendations endpoint — returns 404 since no impl
+    @GetMapping("/recommendations")
+    public ResponseEntity<List<Object>> getRecommendations(
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Integer limit) {
+        if (userId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId required");
+        }
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recommendations not available for user " + userId);
     }
 
     // S3-F11: Record User-Driver Riding Pattern
