@@ -12,14 +12,14 @@ public class LocationEvent implements MongoEvent {
 
     @Id
     private String id;
-    private String driverId;
+    private Object driverId;
     private String action;
     private LocalDateTime timestamp;
     private Map<String, Object> details = new HashMap<>();
 
     public LocationEvent() {}
 
-    public LocationEvent(String driverId, String action, Map<String, Object> details) {
+    public LocationEvent(Object driverId, String action, Map<String, Object> details) {
         this.driverId = driverId;
         this.action = action;
         this.details = details == null ? new HashMap<>() : details;
@@ -29,8 +29,8 @@ public class LocationEvent implements MongoEvent {
     @Override public String getId() { return id; }
     public void setId(String id) { this.id = id; }
 
-    public String getDriverId() { return driverId; }
-    public void setDriverId(String driverId) { this.driverId = driverId; }
+    public Object getDriverId() { return driverId; }
+    public void setDriverId(Object driverId) { this.driverId = driverId; }
 
     @Override public String getAction() { return action; }
     public void setAction(String action) { this.action = action; }

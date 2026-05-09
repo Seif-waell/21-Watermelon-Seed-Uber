@@ -18,11 +18,14 @@ public class EventFactory {
         if (params == null) params = Map.of();
         switch (type) {
             case LOCATION -> {
-                String driverId = stringOf(params.get("driverId"));
+                Object driverId = numericOrRaw(params.get("driverId"));
                 String action = stringOf(params.get("action"));
                 Map<String, Object> details = params.containsKey("details")
                         ? (Map<String, Object>) params.get("details")
                         : params;
+                if (details != null && details.containsKey("driverId")) {
+                    details.put("driverId", numericOrRaw(details.get("driverId")));
+                }
                 return new LocationEvent(driverId, action, details);
             }
             case AUTH, DRIVER, RIDE, PAYMENT_AUDIT -> {
@@ -30,7 +33,7 @@ public class EventFactory {
                 // accepted by the factory contract for cross-service uniformity and fall back to
                 // a LocationEvent envelope so callers always get a valid MongoEvent.
                 LocationEvent fallback = new LocationEvent(
-                        stringOf(params.get("driverId")),
+                        numericOrRaw(params.get("driverId")),
                         stringOf(params.get("action")),
                         params);
                 return fallback;
@@ -41,5 +44,14 @@ public class EventFactory {
 
     private String stringOf(Object o) {
         return o == null ? null : String.valueOf(o);
+    }
+
+    private Object numericOrRaw(Object o) {
+        if (o == null) return null;
+        if (o instanceof Number) return o;
+        if (o instanceof String s) {
+            try { return Long.valueOf(s); } catch (NumberFormatException e) { return s; }
+        }
+        return o;
     }
 }

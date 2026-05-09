@@ -6,7 +6,9 @@ import com.team21.uber.location.dto.LocationAnalyticsDTO;
 import com.team21.uber.location.dto.LocationTrackingDTO;
 import com.team21.uber.location.events.LocationEvent;
 import com.team21.uber.location.events.LocationEventRepository;
+import com.team21.uber.location.model.Location;
 import com.team21.uber.location.model.LocationTrackingEvent;
+import com.team21.uber.location.repository.DeliveryRepository;
 import com.team21.uber.location.repository.LocationTrackingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,15 +37,18 @@ public class LocationAnalyticsAggregator {
 
     private final ObjectProvider<LocationEventRepository> locationEventRepoProvider;
     private final ObjectProvider<LocationTrackingRepository> trackingRepoProvider;
+    private final DeliveryRepository deliveryRepository;
     private final MongoDocumentAdapter mongoDocumentAdapter;
     private final CassandraRowAdapter cassandraRowAdapter;
 
     public LocationAnalyticsAggregator(ObjectProvider<LocationEventRepository> locationEventRepoProvider,
                                        ObjectProvider<LocationTrackingRepository> trackingRepoProvider,
+                                       DeliveryRepository deliveryRepository,
                                        MongoDocumentAdapter mongoDocumentAdapter,
                                        CassandraRowAdapter cassandraRowAdapter) {
         this.locationEventRepoProvider = locationEventRepoProvider;
         this.trackingRepoProvider = trackingRepoProvider;
+        this.deliveryRepository = deliveryRepository;
         this.mongoDocumentAdapter = mongoDocumentAdapter;
         this.cassandraRowAdapter = cassandraRowAdapter;
     }
@@ -61,6 +66,31 @@ public class LocationAnalyticsAggregator {
         Map<Integer, Long> eventsByHour = new LinkedHashMap<>();
         double speedSum = 0.0;
         long speedSamples = 0L;
+
+        try {
+            List<Location> locations = deliveryRepository.findByTimestampBetweenOrderByTimestampAsc(startLdt, endLdt);
+            for (Location loc : locations) {
+                if (loc == null || loc.getTimestamp() == null) continue;
+                totalLocationEvents++;
+                if (loc.getDriverId() != null) drivers.add(String.valueOf(loc.getDriverId()));
+                if (loc.getLatitude() != null && loc.getLongitude() != null) {
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("driverId", loc.getDriverId());
+                    entry.put("latitude", loc.getLatitude());
+                    entry.put("longitude", loc.getLongitude());
+                    geographicCoverage.add(entry);
+                }
+                Map<String, Object> meta = loc.getMetadata();
+                if (meta != null && meta.get("speed") instanceof Number speedNum) {
+                    speedSum += speedNum.doubleValue();
+                    speedSamples++;
+                }
+                int hour = loc.getTimestamp().getHour();
+                eventsByHour.merge(hour, 1L, Long::sum);
+            }
+        } catch (Exception ex) {
+            log.warn("Postgres locations query failed for analytics: {}", ex.getMessage());
+        }
 
         LocationTrackingRepository trackingRepo = trackingRepoProvider.getIfAvailable();
         if (trackingRepo != null) {
