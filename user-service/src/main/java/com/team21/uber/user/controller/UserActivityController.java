@@ -63,6 +63,13 @@ public class UserActivityController {
             }
         }
 
+        if (page < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be >= 0");
+        }
+        if (size < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "size must be >= 1");
+        }
+
         // [S1-F12-c] Verify user exists in PostgreSQL — throws 404 if not found
         if (!userRepository.existsById(id)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
@@ -71,7 +78,6 @@ public class UserActivityController {
         // [S1-F12-d] Query MongoDB auth_events sorted by most recent first, paginated
         // Cap size at 100 per spec; default page=0, size=10
         int cappedSize = Math.min(size, 100);
-        if (page < 0) page = 0;
 
         AuthEventRepository repo = repoProvider.getIfAvailable();
         System.out.println("We got the Repo"+repo);

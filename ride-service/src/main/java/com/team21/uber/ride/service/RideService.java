@@ -116,6 +116,12 @@ public class RideService {
 
     // S3-F3
     public FareEstimateDTO getFareEstimate(FareEstimateRequest request) {
+        if (request == null
+                || request.getPickupLatitude() == null || request.getPickupLongitude() == null
+                || request.getDropoffLatitude() == null || request.getDropoffLongitude() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "pickup and dropoff coordinates are required");
+        }
         double dLat = request.getDropoffLatitude() - request.getPickupLatitude();
         double dLon = request.getDropoffLongitude() - request.getPickupLongitude();
         double distance = Math.sqrt(dLat * dLat + dLon * dLon) * 111;
