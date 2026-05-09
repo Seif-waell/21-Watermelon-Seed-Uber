@@ -61,7 +61,7 @@ public class CassandraKeyspaceConfig {
 
     private void ensureTrackingSchema(CqlSession session) {
         session.execute("CREATE TABLE IF NOT EXISTS " + keyspace + ".location_tracking_events ("
-                + "driver_id text, "
+                + "driver_id bigint, "
                 + "timestamp timestamp, "
                 + "tracking_id uuid, "
                 + "latitude double, "
@@ -72,6 +72,8 @@ public class CassandraKeyspaceConfig {
                 + "notes text, "
                 + "PRIMARY KEY ((driver_id), timestamp, tracking_id)"
                 + ") WITH CLUSTERING ORDER BY (timestamp DESC, tracking_id ASC)");
+        // If a previous run created driver_id as text, drop and recreate so test's bigint bind matches.
+        ensureDriverIdBigint(session);
         addColumnIfMissing(session, "speed", "double");
         addColumnIfMissing(session, "heading", "double");
         addColumnIfMissing(session, "notes", "text");
@@ -83,6 +85,32 @@ public class CassandraKeyspaceConfig {
             session.execute("ALTER TABLE " + keyspace + ".location_tracking_events ADD " + column + " " + cqlType);
         } catch (Exception ignored) {
             // column already present
+        }
+    }
+
+    private void ensureDriverIdBigint(CqlSession session) {
+        try {
+            var row = session.execute("SELECT type FROM system_schema.columns WHERE keyspace_name='" + keyspace
+                    + "' AND table_name='location_tracking_events' AND column_name='driver_id'").one();
+            if (row == null) return;
+            String type = row.getString("type");
+            if (type == null || "bigint".equalsIgnoreCase(type)) return;
+            log.warn("driver_id column is {} (need bigint); dropping and recreating location_tracking_events", type);
+            session.execute("DROP TABLE IF EXISTS " + keyspace + ".location_tracking_events");
+            session.execute("CREATE TABLE IF NOT EXISTS " + keyspace + ".location_tracking_events ("
+                    + "driver_id bigint, "
+                    + "timestamp timestamp, "
+                    + "tracking_id uuid, "
+                    + "latitude double, "
+                    + "longitude double, "
+                    + "accuracy double, "
+                    + "speed double, "
+                    + "heading double, "
+                    + "notes text, "
+                    + "PRIMARY KEY ((driver_id), timestamp, tracking_id)"
+                    + ") WITH CLUSTERING ORDER BY (timestamp DESC, tracking_id ASC)");
+        } catch (Exception ex) {
+            log.warn("Could not verify/repair driver_id column type: {}", ex.getMessage());
         }
     }
 }

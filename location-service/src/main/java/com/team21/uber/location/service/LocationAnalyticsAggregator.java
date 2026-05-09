@@ -190,13 +190,13 @@ public class LocationAnalyticsAggregator {
         }
 
         LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
-        if (repo != null) {
+        if (repo != null && driverIdLong != null) {
             try {
                 List<LocationTrackingEvent> rows;
                 if (startTime != null && endTime != null) {
-                    rows = repo.findByDriverIdAndTimestampRange(driverId, startTime, endTime);
+                    rows = repo.findByDriverIdAndTimestampRange(driverIdLong, startTime, endTime);
                 } else {
-                    rows = repo.findByDriverId(driverId);
+                    rows = repo.findByDriverId(driverIdLong);
                 }
                 for (LocationTrackingEvent row : rows) {
                     LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);

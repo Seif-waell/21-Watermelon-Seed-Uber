@@ -96,32 +96,46 @@ public class RideController {
     public ResponseEntity<Ride> addStops(
             @PathVariable Long rideId,
             @RequestBody Object body) {
-        List<AddStopRequest> stops = new java.util.ArrayList<>();
         java.util.List<?> raw = null;
         if (body instanceof java.util.List<?> l) {
             raw = l;
         } else if (body instanceof java.util.Map<?, ?> m && m.get("stops") instanceof java.util.List<?> l2) {
             raw = l2;
         }
-        if (raw != null) {
-            for (Object o : raw) {
-                if (!(o instanceof java.util.Map<?, ?> m)) continue;
-                AddStopRequest req = new AddStopRequest();
-                Object lat = m.get("latitude");
-                Object lon = m.get("longitude");
-                Object addr = m.get("address");
-                Object meta = m.get("metadata");
-                if (lat == null || lon == null) continue;
-                if (lat instanceof Number n) req.setLatitude(n.doubleValue());
-                if (lon instanceof Number n) req.setLongitude(n.doubleValue());
-                if (addr != null) req.setAddress(addr.toString());
-                if (meta instanceof java.util.Map<?, ?> mm) {
-                    java.util.Map<String, Object> typed = new java.util.HashMap<>();
-                    mm.forEach((k, v) -> typed.put(String.valueOf(k), v));
-                    req.setMetadata(typed);
-                }
-                stops.add(req);
+        if (raw == null || raw.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "stops list must be non-empty");
+        }
+        List<AddStopRequest> stops = new java.util.ArrayList<>();
+        java.util.Set<Integer> seenOrders = new java.util.HashSet<>();
+        for (Object o : raw) {
+            if (!(o instanceof java.util.Map<?, ?> m)) continue;
+            Object lat = m.get("latitude");
+            Object lon = m.get("longitude");
+            Object addr = m.get("address");
+            Object meta = m.get("metadata");
+            Object order = m.get("stopOrder");
+            if (lat == null || lon == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "latitude and longitude required for each stop");
             }
+            if (order instanceof Number n) {
+                int ord = n.intValue();
+                if (!seenOrders.add(ord)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "duplicate stopOrder: " + ord);
+                }
+            }
+            AddStopRequest req = new AddStopRequest();
+            if (lat instanceof Number n) req.setLatitude(n.doubleValue());
+            if (lon instanceof Number n) req.setLongitude(n.doubleValue());
+            if (addr != null) req.setAddress(addr.toString());
+            if (meta instanceof java.util.Map<?, ?> mm) {
+                java.util.Map<String, Object> typed = new java.util.HashMap<>();
+                mm.forEach((k, v) -> typed.put(String.valueOf(k), v));
+                req.setMetadata(typed);
+            }
+            stops.add(req);
+        }
+        if (stops.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "stops list must be non-empty");
         }
         return ResponseEntity.ok(rideService.addStops(rideId, stops));
     }

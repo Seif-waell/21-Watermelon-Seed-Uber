@@ -129,19 +129,22 @@ public class LocationAnalyticsService {
         Instant now = Instant.now();
         boolean success = false;
 
+        Long driverIdLong = null;
+        try { driverIdLong = Long.valueOf(driverId); } catch (NumberFormatException ignored) {}
+
         LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
-        if (repo != null) {
+        if (repo != null && driverIdLong != null) {
             try {
                 LocationTrackingEvent row = new LocationTrackingEvent(
-                        driverId, now, trackingId,
+                        driverIdLong, now, trackingId,
                         request.getLatitude(), request.getLongitude(), request.getAccuracy(),
                         request.getSpeed(), request.getHeading(), request.getNotes());
                 repo.save(row);
                 success = true;
             } catch (Exception ex) {
-                log.warn("Cassandra unavailable for tracking record: {}", ex.getMessage());
+                log.warn("Cassandra save failed for tracking record (driver={}): {}", driverId, ex.toString());
             }
-        } else {
+        } else if (repo == null) {
             log.warn("Cassandra repository not available; tracking row not persisted for driver {}", driverId);
         }
 

@@ -11,7 +11,7 @@ public class CassandraRowAdapter {
         if (row == null) return null;
         return LocationTrackingDTO.builder()
                 .trackingId(row.getTrackingId())
-                .driverId(row.getDriverId())
+                .driverId(row.getDriverId() == null ? null : String.valueOf(row.getDriverId()))
                 .latitude(row.getLatitude())
                 .longitude(row.getLongitude())
                 .accuracy(row.getAccuracy())

@@ -12,7 +12,7 @@ import java.util.UUID;
 public class LocationTrackingEvent {
 
     @PrimaryKeyColumn(name = "driver_id", type = PrimaryKeyType.PARTITIONED)
-    private String driverId;
+    private Long driverId;
 
     @PrimaryKeyColumn(name = "timestamp", ordinal = 1, type = PrimaryKeyType.CLUSTERED, ordering = Ordering.DESCENDING)
     private Instant timestamp;
@@ -29,7 +29,7 @@ public class LocationTrackingEvent {
 
     public LocationTrackingEvent() {}
 
-    public LocationTrackingEvent(String driverId, Instant timestamp, UUID trackingId,
+    public LocationTrackingEvent(Long driverId, Instant timestamp, UUID trackingId,
                                  Double latitude, Double longitude, Double accuracy,
                                  Double speed, Double heading, String notes) {
         this.driverId = driverId;
@@ -43,8 +43,8 @@ public class LocationTrackingEvent {
         this.notes = notes;
     }
 
-    public String getDriverId() { return driverId; }
-    public void setDriverId(String driverId) { this.driverId = driverId; }
+    public Long getDriverId() { return driverId; }
+    public void setDriverId(Long driverId) { this.driverId = driverId; }
 
     public Instant getTimestamp() { return timestamp; }
     public void setTimestamp(Instant timestamp) { this.timestamp = timestamp; }
