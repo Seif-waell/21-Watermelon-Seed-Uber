@@ -14,6 +14,7 @@ import com.team21.uber.ride.repository.RideRepository;
 import com.team21.uber.ride.repository.RideStopRepository;
 import com.team21.uber.ride.repository.RideEventRepository;
 import com.team21.uber.ride.repository.UserNodeRepository;
+import org.springframework.data.neo4j.core.Neo4jClient;
 import com.team21.uber.ride.observer.EntityObserver;
 import com.team21.uber.ride.observer.MongoEventLogger;
 import com.team21.uber.ride.event.EventType;
@@ -37,6 +38,7 @@ public class RideService {
     private final RideStopRepository rideStopRepository;
     private final UserNodeRepository userNodeRepository;
     private final CacheService cacheService;
+    private final org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -44,11 +46,13 @@ public class RideService {
                        RideStopRepository rideStopRepository,
                        UserNodeRepository userNodeRepository,
                        RideEventRepository rideEventRepository,
-                       CacheService cacheService) {
+                       CacheService cacheService,
+                       org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
         this.cacheService = cacheService;
+        this.neo4jClientProvider = neo4jClientProvider;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -297,22 +301,40 @@ public class RideService {
         Long userId = ride.getUserId();
         Long driverId = ride.getDriverId();
 
+        Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
+        if (neo4j == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j unavailable");
+        }
+
         // d) Idempotency check in Neo4j
         boolean alreadyRecorded = false;
         try {
-            alreadyRecorded = userNodeRepository.isRideAlreadyRecorded(userId, driverId, rideId);
-        } catch (Exception e) {
-            // If the relationship doesn't exist yet, isRideAlreadyRecorded returns false
+            alreadyRecorded = neo4j.query(
+                    "MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) " +
+                    "WHERE $rideId IN r.recordedRideIds " +
+                    "RETURN count(r) > 0 AS exists")
+                    .bind(userId).to("userId")
+                    .bind(driverId).to("driverId")
+                    .bind(rideId).to("rideId")
+                    .fetchAs(Boolean.class)
+                    .one()
+                    .orElse(false);
+        } catch (Exception ignored) {
             alreadyRecorded = false;
         }
 
         if (alreadyRecorded) {
-            // Return 200 immediately without mutating — do NOT emit event
-            Integer currentCount = userNodeRepository.getRideCount(userId, driverId);
+            Long currentCount = neo4j.query(
+                    "MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) RETURN r.rideCount AS rc")
+                    .bind(userId).to("userId")
+                    .bind(driverId).to("driverId")
+                    .fetchAs(Long.class)
+                    .one()
+                    .orElse(0L);
             Map<String, Object> result = new HashMap<>();
             result.put("message", "Interaction already recorded for this ride");
             result.put("rideId", rideId);
-            result.put("rideCount", currentCount != null ? currentCount : 0);
+            result.put("rideCount", currentCount);
             return result;
         }
 
@@ -328,14 +350,27 @@ public class RideService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         }
 
-        // f) Merge nodes and relationship in Neo4j
-        int rideCount = userNodeRepository.mergeRodeWith(
-                userId, userName,
-                driverId, driverName,
-                vehicleType != null ? vehicleType : "UNKNOWN",
-                rideId,
-                LocalDateTime.now()
-        );
+        // f) Merge nodes and relationship in Neo4j (Neo4jClient direct — SDN scalar @Query NPE)
+        Long rideCountLong = neo4j.query(
+                "MERGE (u:User {userId: $userId}) " +
+                "ON CREATE SET u.name = $userName " +
+                "MERGE (d:Driver {driverId: $driverId}) " +
+                "ON CREATE SET d.name = $driverName, d.vehicleType = $vehicleType " +
+                "MERGE (u)-[r:RODE_WITH]->(d) " +
+                "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
+                "ON MATCH SET r.rideCount = r.rideCount + 1, r.lastRideDate = $now, r.recordedRideIds = r.recordedRideIds + $rideId " +
+                "RETURN r.rideCount AS rc")
+                .bind(userId).to("userId")
+                .bind(userName).to("userName")
+                .bind(driverId).to("driverId")
+                .bind(driverName).to("driverName")
+                .bind(vehicleType != null ? vehicleType : "UNKNOWN").to("vehicleType")
+                .bind(rideId).to("rideId")
+                .bind(LocalDateTime.now().toString()).to("now")
+                .fetchAs(Long.class)
+                .one()
+                .orElse(1L);
+        int rideCount = rideCountLong.intValue();
 
         // g) Log INTERACTION_RECORDED event to MongoDB via Observer chain
         //    (only on non-idempotent path)

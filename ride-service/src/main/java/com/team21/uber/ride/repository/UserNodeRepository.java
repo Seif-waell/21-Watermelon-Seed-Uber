@@ -16,7 +16,7 @@ public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
     @Query("MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) " +
            "WHERE $rideId IN r.recordedRideIds " +
            "RETURN COUNT(r) > 0")
-    boolean isRideAlreadyRecorded(@Param("userId") Long userId,
+    Boolean isRideAlreadyRecorded(@Param("userId") Long userId,
                                   @Param("driverId") Long driverId,
                                   @Param("rideId") Long rideId);
 
@@ -28,7 +28,7 @@ public interface UserNodeRepository extends Neo4jRepository<UserNode, Long> {
            "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
            "ON MATCH SET r.rideCount = r.rideCount + 1, r.lastRideDate = $now, r.recordedRideIds = r.recordedRideIds + $rideId " +
            "RETURN r.rideCount")
-    int mergeRodeWith(@Param("userId") Long userId,
+    Integer mergeRodeWith(@Param("userId") Long userId,
                       @Param("userName") String userName,
                       @Param("driverId") Long driverId,
                       @Param("driverName") String driverName,

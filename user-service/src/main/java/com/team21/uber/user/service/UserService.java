@@ -1046,9 +1046,10 @@ public class UserService {
     // ── S1-F8: User Profile ───────────────────────────────────────────────────
 
     @Cacheable(value = "S1-F8", key = "#userId")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public UserProfileDTO getUserProfile(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         List<SavedAddressDTO> addressDTOs = user.getSavedAddresses()
                 .stream()
