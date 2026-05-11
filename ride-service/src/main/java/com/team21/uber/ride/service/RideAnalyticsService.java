@@ -39,6 +39,8 @@ public class RideAnalyticsService {
         LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
         String cacheKey = "dashboard:" + startDate + ":" + endDate;
+        org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RideAnalyticsService.class);
+        log.info("DASHBOARD called start={} end={} cacheKey={}", start, end, cacheKey);
 
         eventLogger.logAnalyticsViewed(startDate, endDate);
 
@@ -46,6 +48,7 @@ public class RideAnalyticsService {
         String cachedJson = redis.opsForValue().get(cacheKey);
 
         if (cachedJson != null) {
+            log.info("DASHBOARD cache hit: {}", cachedJson);
             RideAnalyticsDashboardDTO cached = JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
             if (cached != null) {
                 if (Double.isNaN(cached.getTotalRevenue()) || cached.getTotalRevenue() < 0)
@@ -86,6 +89,8 @@ public class RideAnalyticsService {
                 completionRate,
                 statusMap
         );
+        log.info("DASHBOARD computed totalRides={} totalRevenue={} avg={} rate={} statusMap={}",
+                totalRides, totalRevenue, avgFare, completionRate, statusMap);
 
         // ✅ FIX: store as JSON
         redis.opsForValue().set(
