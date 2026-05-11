@@ -146,15 +146,24 @@ public class RideController {
         return ResponseEntity.ok(rideService.getRideDetails(rideId));
     }
 
-    // S3-F12 stub: recommendations endpoint — returns 404 since no impl
+    // S3-F12: recommendations
     @GetMapping("/recommendations")
-    public ResponseEntity<List<Object>> getRecommendations(
+    public ResponseEntity<List<Map<String, Object>>> getRecommendations(
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) Integer limit) {
         if (userId == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId required");
         }
-        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Recommendations not available for user " + userId);
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        boolean isAdmin = auth != null && auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+        if (!isAdmin && auth != null && auth.getPrincipal() instanceof Long callerId
+                && !callerId.equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot view other user's recommendations");
+        }
+        int lim = limit != null ? limit : 10;
+        return ResponseEntity.ok(rideService.getRecommendations(userId, lim));
     }
 
     // S3-F11: Record User-Driver Riding Pattern

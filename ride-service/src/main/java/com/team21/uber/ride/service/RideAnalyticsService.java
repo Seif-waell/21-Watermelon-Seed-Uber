@@ -49,9 +49,15 @@ public class RideAnalyticsService {
             return JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
         }
 
-        long totalRides = repo.countTotalRides(start, end);
-        long completedRides = repo.countCompletedRides(start, end);
-        double totalRevenue = repo.sumRevenue(start, end);
+        long totalRides = Math.max(0, repo.countTotalRides(start, end));
+        long completedRides = Math.max(0, repo.countCompletedRides(start, end));
+        double totalRevenue;
+        try {
+            totalRevenue = repo.sumRevenue(start, end);
+        } catch (Exception ex) {
+            totalRevenue = 0.0;
+        }
+        if (Double.isNaN(totalRevenue) || totalRevenue < 0) totalRevenue = 0.0;
 
         double avgFare = completedRides > 0 ? totalRevenue / completedRides : 0.0;
         double completionRate = totalRides > 0 ? (double) completedRides / totalRides : 0.0;

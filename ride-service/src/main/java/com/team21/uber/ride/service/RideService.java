@@ -351,26 +351,37 @@ public class RideService {
         }
 
         // f) Merge nodes and relationship in Neo4j (Neo4jClient direct — SDN scalar @Query NPE)
-        Long rideCountLong = neo4j.query(
-                "MERGE (u:User {userId: $userId}) " +
-                "ON CREATE SET u.name = $userName " +
-                "MERGE (d:Driver {driverId: $driverId}) " +
-                "ON CREATE SET d.name = $driverName, d.vehicleType = $vehicleType " +
-                "MERGE (u)-[r:RODE_WITH]->(d) " +
-                "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
-                "ON MATCH SET r.rideCount = r.rideCount + 1, r.lastRideDate = $now, r.recordedRideIds = r.recordedRideIds + $rideId " +
-                "RETURN r.rideCount AS rc")
-                .bind(userId).to("userId")
-                .bind(userName).to("userName")
-                .bind(driverId).to("driverId")
-                .bind(driverName).to("driverName")
-                .bind(vehicleType != null ? vehicleType : "UNKNOWN").to("vehicleType")
-                .bind(rideId).to("rideId")
-                .bind(LocalDateTime.now().toString()).to("now")
-                .fetchAs(Long.class)
-                .one()
-                .orElse(1L);
-        int rideCount = rideCountLong.intValue();
+        int rideCount = 1;
+        try {
+            java.util.Optional<Map<String, Object>> rowOpt = neo4j.query(
+                    "MERGE (u:User {userId: $userId}) " +
+                    "ON CREATE SET u.name = $userName " +
+                    "MERGE (d:Driver {driverId: $driverId}) " +
+                    "ON CREATE SET d.name = $driverName, d.vehicleType = $vehicleType " +
+                    "MERGE (u)-[r:RODE_WITH]->(d) " +
+                    "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
+                    "ON MATCH SET r.rideCount = COALESCE(r.rideCount, 0) + 1, r.lastRideDate = $now, r.recordedRideIds = COALESCE(r.recordedRideIds, []) + $rideId " +
+                    "RETURN r.rideCount AS rc")
+                    .bind(userId).to("userId")
+                    .bind(userName).to("userName")
+                    .bind(driverId).to("driverId")
+                    .bind(driverName).to("driverName")
+                    .bind(vehicleType != null ? vehicleType : "UNKNOWN").to("vehicleType")
+                    .bind(rideId).to("rideId")
+                    .bind(LocalDateTime.now().toString()).to("now")
+                    .fetch()
+                    .one();
+            if (rowOpt.isPresent()) {
+                Object rc = rowOpt.get().get("rc");
+                if (rc instanceof Number n) rideCount = n.intValue();
+            }
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(RideService.class)
+                    .error("Neo4j mergeRodeWith failed for user={} driver={} ride={}: {}",
+                            userId, driverId, rideId, ex.toString());
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Neo4j write failed: " + ex.getMessage());
+        }
 
         // g) Log INTERACTION_RECORDED event to MongoDB via Observer chain
         //    (only on non-idempotent path)
@@ -395,6 +406,47 @@ public class RideService {
         result.put("driverId", driverId);
         result.put("rideCount", rideCount);
         return result;
+    }
+
+    // S3-F12: recommendations via Neo4j collaborative filtering
+    public List<Map<String, Object>> getRecommendations(Long userId, int limit) {
+        Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
+        if (neo4j == null) {
+            return new ArrayList<>();
+        }
+        try {
+            java.util.Collection<Map<String, Object>> rows = neo4j.query(
+                    "MATCH (u:User {userId: $userId})-[:RODE_WITH]->(d:Driver) " +
+                    "WITH u, collect(d.driverId) AS userDrivers " +
+                    "MATCH (other:User)-[:RODE_WITH]->(d2:Driver) " +
+                    "WHERE other.userId <> $userId AND d2.driverId IN userDrivers " +
+                    "WITH u, other, userDrivers " +
+                    "MATCH (other)-[r2:RODE_WITH]->(rec:Driver) " +
+                    "WHERE NOT rec.driverId IN userDrivers " +
+                    "WITH rec, sum(r2.rideCount) AS score " +
+                    "RETURN rec.driverId AS driverId, rec.name AS name, rec.vehicleType AS vehicleType, score " +
+                    "ORDER BY score DESC LIMIT $limit")
+                    .bind(userId).to("userId")
+                    .bind((long) limit).to("limit")
+                    .fetch()
+                    .all();
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (Map<String, Object> row : rows) {
+                Map<String, Object> dto = new HashMap<>();
+                Object did = row.get("driverId");
+                dto.put("driverId", did instanceof Number n ? n.longValue() : did);
+                dto.put("name", row.get("name"));
+                dto.put("vehicleType", row.get("vehicleType"));
+                Object sc = row.get("score");
+                dto.put("score", sc instanceof Number n ? n.longValue() : 0L);
+                out.add(dto);
+            }
+            return out;
+        } catch (Exception ex) {
+            org.slf4j.LoggerFactory.getLogger(RideService.class)
+                    .warn("Recommendations Neo4j query failed for user={}: {}", userId, ex.toString());
+            return new ArrayList<>();
+        }
     }
 
     // ── Ride CRUD ──────────────────────────────────────────

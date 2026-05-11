@@ -427,8 +427,6 @@ public class DriverService {
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────
 
-    @org.springframework.cache.annotation.Cacheable(value = "S2-F5",
-            key = "T(java.util.Objects).toString(#type,'null') + ':' + T(java.util.Objects).toString(#status,'null')")
     public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
         if (type == null || type.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "vehicle type is required");
