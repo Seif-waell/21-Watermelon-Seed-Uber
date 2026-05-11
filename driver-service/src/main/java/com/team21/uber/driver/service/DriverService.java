@@ -43,6 +43,14 @@ public class DriverService {
     private final ElasticsearchHitAdapter elasticsearchHitAdapter;
     private final EventPublisher eventPublisher;
 
+    // Self-injected proxy reference so internal calls go through Spring AOP (cache, tx).
+    private DriverService self;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSelf(@org.springframework.context.annotation.Lazy DriverService self) {
+        this.self = self;
+    }
+
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
                          DriverDocumentRepository driverDocumentRepository,
@@ -445,7 +453,7 @@ public class DriverService {
     }
 
     public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
-        List<Long> ids = getDriverIdsByVehicleType(type, status);
+        List<Long> ids = (self != null ? self : this).getDriverIdsByVehicleType(type, status);
         if (ids.isEmpty()) return new ArrayList<>();
         return driverRepository.findAllById(ids);
     }
