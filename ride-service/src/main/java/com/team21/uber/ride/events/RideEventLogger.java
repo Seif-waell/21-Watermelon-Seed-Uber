@@ -1,6 +1,7 @@
 package com.team21.uber.ride.events;
 
-import org.springframework.data.mongodb.core.MongoTemplate;
+import com.team21.uber.ride.event.RideEvent;
+import com.team21.uber.ride.repository.RideEventRepository;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
@@ -11,20 +12,19 @@ import java.util.Map;
 @Component
 public class RideEventLogger {
 
-    private final MongoTemplate mongo;
+    private final RideEventRepository rideEventRepository;
 
-    public RideEventLogger(MongoTemplate mongo) {
-        this.mongo = mongo;
+    public RideEventLogger(RideEventRepository rideEventRepository) {
+        this.rideEventRepository = rideEventRepository;
     }
 
     public void logAnalyticsViewed(LocalDate startDate, LocalDate endDate) {
-
-        Map<String, Object> event = new HashMap<>();
-        event.put("type", "ANALYTICS_VIEWED");
-        event.put("startDate", startDate.toString());
-        event.put("endDate", endDate.toString());
-        event.put("timestamp", LocalDateTime.now());
-
-        mongo.insert(event, "ride_events");
+        Map<String, Object> details = new HashMap<>();
+        details.put("startDate", startDate.toString());
+        details.put("endDate", endDate.toString());
+        RideEvent ev = new RideEvent(null, "ANALYTICS_VIEWED", LocalDateTime.now(), details);
+        try {
+            rideEventRepository.save(ev);
+        } catch (Exception ignored) {}
     }
 }

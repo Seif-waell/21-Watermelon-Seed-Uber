@@ -117,8 +117,9 @@ public class PaymentService {
         invalidatePaymentCaches(id);
     }
 
-    @Cacheable(value = "S5-F1", key = "T(java.util.Objects).toString(#status,'null') + ':' + T(java.util.Objects).toString(#start,'null') + ':' + T(java.util.Objects).toString(#end,'null')")    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end) {
-        return paymentRepository.searchByStatusAndDateRange(status, start, end);
+    @Cacheable(value = "S5-F1", key = "T(java.util.Objects).toString(#status,'null') + ':' + T(java.util.Objects).toString(#start,'null') + ':' + T(java.util.Objects).toString(#end,'null') + ':' + T(java.util.Objects).toString(#userId,'null')")
+    public List<Payment> searchPayments(String status, LocalDateTime start, LocalDateTime end, Long userId) {
+        return paymentRepository.searchByStatusAndDateRange(status, start, end, userId);
     }
 
     @CacheEvict(value = "S5-F11", allEntries = true)
@@ -215,8 +216,8 @@ public class PaymentService {
         payload.put("discountApplied", discount);
         eventPublisher.notifyObservers("COUPON_APPLIED", payload);
         invalidatePaymentCaches(paymentId);
-        cacheInvalidator.evictPattern("coupon::" + couponId);
-        cacheInvalidator.evictPattern("payment-coupon::*");
+        cacheInvalidator.evictPattern("payment-service::coupon::" + couponId);
+        cacheInvalidator.evictPattern("payment-service::payment-coupon::*");
         Payment updated = paymentRepository.findById(paymentId).get();
         return toDTO(updated);
     }
@@ -263,8 +264,8 @@ public class PaymentService {
             deniedPayload.put("refundReason", requestDTO.getReason());
             deniedPayload.put("denialReason", "refund window expired");
             eventPublisher.notifyObservers("REFUND_DENIED", deniedPayload);
-            cacheInvalidator.evictPattern("S5-F10::*");
-            cacheInvalidator.evictPattern("S5-F11::*");
+            cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+            cacheInvalidator.evictPattern("payment-service::S5-F11::*");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     com.team21.uber.payment.strategy.NoRefundStrategy.REASON_MESSAGE);
         }
@@ -409,12 +410,15 @@ public class PaymentService {
                     "cardLastFour must be exactly 4 digits");
         }
 
-        Object[] rideDetails = paymentRepository.findRideDetailsById(rideId);
+        List<Object[]> rideDetailsRows = paymentRepository.findRideDetailsById(rideId);
         double amount = 0.0;
         Long userId = 0L;
-        if (rideDetails != null) {
-            if (rideDetails[0] != null) amount = ((Number) rideDetails[0]).doubleValue();
-            if (rideDetails[1] != null) userId = ((Number) rideDetails[1]).longValue();
+        if (rideDetailsRows != null && !rideDetailsRows.isEmpty()) {
+            Object[] rideDetails = rideDetailsRows.get(0);
+            if (rideDetails != null && rideDetails.length > 0 && rideDetails[0] != null)
+                amount = ((Number) rideDetails[0]).doubleValue();
+            if (rideDetails != null && rideDetails.length > 1 && rideDetails[1] != null)
+                userId = ((Number) rideDetails[1]).longValue();
         }
 
         double surgeFee;
@@ -516,14 +520,14 @@ public class PaymentService {
     }
 
     private void invalidatePaymentCaches(Long id) {
-        cacheInvalidator.evictPattern("payment::" + id);
-        cacheInvalidator.evictPattern("S5-F1::*");
-        cacheInvalidator.evictPattern("S5-F3::*");
-        cacheInvalidator.evictPattern("S5-F6::*");
-        cacheInvalidator.evictPattern("S5-F8::" + id);
-        cacheInvalidator.evictPattern("S5-F9::*");
-        cacheInvalidator.evictPattern("S5-F10::*");
-        cacheInvalidator.evictPattern("S5-F11::*");
+        cacheInvalidator.evictPattern("payment-service::payment::" + id);
+        cacheInvalidator.evictPattern("payment-service::S5-F1::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F3::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F6::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F8::" + id);
+        cacheInvalidator.evictPattern("payment-service::S5-F9::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F10::*");
+        cacheInvalidator.evictPattern("payment-service::S5-F11::*");
     }
 
     @RestControllerAdvice

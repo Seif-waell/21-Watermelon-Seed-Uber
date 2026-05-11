@@ -21,7 +21,7 @@ public class Ride {
     @Column(nullable = false)
     private Long userId;
 
-    @Column
+    @Column(name = "driver_id", columnDefinition = "BIGINT REFERENCES drivers(id) ON DELETE SET NULL")
     private Long driverId;
 
     @Column(nullable = false)

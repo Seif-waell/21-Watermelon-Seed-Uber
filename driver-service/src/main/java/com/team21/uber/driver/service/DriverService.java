@@ -205,11 +205,14 @@ public class DriverService {
         try {
             // bool query: must = full-text on name+description, filter = exact keyword + range
             var boolQuery = QueryBuilders.bool(b -> {
-                // Full-text relevance match across name and description
-                b.must(m -> m.multiMatch(mm -> mm
-                        .query(query)
-                        .fields("name", "description")
-                ));
+                if (query != null && !query.isBlank()) {
+                    b.must(m -> m.multiMatch(mm -> mm
+                            .query(query)
+                            .fields("name", "description")
+                    ));
+                } else {
+                    b.must(m -> m.matchAll(ma -> ma));
+                }
 
                 // Optional keyword filters (no scoring impact)
                 if (vehicleType != null && !vehicleType.isBlank()) {
@@ -424,6 +427,8 @@ public class DriverService {
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────
 
+    @org.springframework.cache.annotation.Cacheable(value = "S2-F5",
+            key = "T(java.util.Objects).toString(#type,'null') + ':' + T(java.util.Objects).toString(#status,'null')")
     public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
         if (type == null || type.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "vehicle type is required");
@@ -489,6 +494,14 @@ public class DriverService {
 
     @Transactional
     public Driver verifyDriverDocument(Long driverId, Long documentId, Long verifiedBy) {
+        // RBAC first — rider trying to verify must get 403 even if doc invalid
+        if (verifiedBy != null && verifiedBy > 0) {
+            String role = driverRepository.getUserRole(verifiedBy);
+            if (role != null && !role.equals("ADMIN")) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is not admin");
+            }
+        }
+
         Driver driver = driverRepository.findById(driverId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
@@ -496,18 +509,10 @@ public class DriverService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found"));
 
         if (!document.getDriver().getId().equals(driverId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document does not belong to this driver");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Document does not belong to this driver");
         }
         if (document.getExpiryDate().isBefore(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document is expired");
-        }
-
-        String role = driverRepository.getUserRole(verifiedBy);
-        if (role == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
-        }
-        if (!role.equals("ADMIN")) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is not admin");
         }
 
         document.setVerified(true);

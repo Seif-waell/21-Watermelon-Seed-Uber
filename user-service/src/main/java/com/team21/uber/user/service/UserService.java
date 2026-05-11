@@ -1171,7 +1171,7 @@ public class UserService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
         if (!address.getUser().getId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Address doesn't belong to this user");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Address not found for user");
         }
 
         user.getSavedAddresses()

@@ -122,7 +122,8 @@ public class PaymentController {
     public ResponseEntity<List<Payment>> search(
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
+            @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) Long userId) {
 
         LocalDateTime start = (startDate != null)
                 ? parseDateTime(startDate, LocalTime.MIN)
@@ -132,7 +133,7 @@ public class PaymentController {
                 ? parseDateTime(endDate, LocalTime.MAX)
                 : null;
 
-        return ResponseEntity.ok(paymentService.searchPayments(status, start, end));
+        return ResponseEntity.ok(paymentService.searchPayments(status, start, end, userId));
     }
 
     //F4

@@ -72,7 +72,7 @@ public class DriverController {
 
     @GetMapping("/search/full-text")
     public ResponseEntity<List<DriverSearchResultDTO>> fullTextSearch(
-            @RequestParam String query,
+            @RequestParam(required = false) String query,
             @RequestParam(required = false) String vehicleType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Double minRating,
@@ -193,8 +193,18 @@ public class DriverController {
     public Driver verifyDocument(
             @PathVariable Long driverId,
             @PathVariable Long documentId,
-            @RequestBody Map<String, Object> body) {
-        Long verifiedBy = Long.valueOf(body.get("verifiedBy").toString());
+            @RequestBody(required = false) Map<String, Object> body) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        Long verifiedBy = null;
+        if (body != null && body.get("verifiedBy") != null) {
+            try { verifiedBy = Long.valueOf(body.get("verifiedBy").toString()); }
+            catch (NumberFormatException ignored) {}
+        }
+        if (verifiedBy == null && auth != null && auth.getPrincipal() instanceof Long uid) {
+            verifiedBy = uid;
+        }
+        if (verifiedBy == null) verifiedBy = 0L;
         return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
     }
 
