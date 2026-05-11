@@ -46,7 +46,16 @@ public class RideAnalyticsService {
         String cachedJson = redis.opsForValue().get(cacheKey);
 
         if (cachedJson != null) {
-            return JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
+            RideAnalyticsDashboardDTO cached = JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
+            if (cached != null) {
+                if (Double.isNaN(cached.getTotalRevenue()) || cached.getTotalRevenue() < 0)
+                    cached.setTotalRevenue(0.0);
+                if (Double.isNaN(cached.getAverageRideFare()) || cached.getAverageRideFare() < 0)
+                    cached.setAverageRideFare(0.0);
+                if (Double.isNaN(cached.getCompletionRate()) || cached.getCompletionRate() < 0)
+                    cached.setCompletionRate(0.0);
+                return cached;
+            }
         }
 
         long totalRides = Math.max(0, repo.countTotalRides(start, end));

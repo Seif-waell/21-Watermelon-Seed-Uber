@@ -353,7 +353,7 @@ public class RideService {
         if (driver == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j driver unavailable");
         }
-        try (Session session = driver.session()) {
+        try (Session session = driver.session(org.neo4j.driver.SessionConfig.forDatabase("neo4j"))) {
             String cypher =
                     "MERGE (u:User {userId: $userId}) " +
                     "ON CREATE SET u.name = $userName " +
@@ -371,16 +371,14 @@ public class RideService {
             params.put("vehicleType", vehicleType != null ? vehicleType : "UNKNOWN");
             params.put("rideId", rideId);
             params.put("now", LocalDateTime.now());
-            rideCount = session.executeWrite(tx -> {
-                Result result = tx.run(cypher, params);
-                if (result.hasNext()) {
-                    Record rec = result.next();
-                    Object rc = rec.get("rc").asObject();
-                    if (rc instanceof Number n) return n.intValue();
-                    return 1;
-                }
-                return 1;
-            });
+            // Auto-commit transaction
+            Result result = session.run(cypher, params);
+            if (result.hasNext()) {
+                Record rec = result.next();
+                Object rc = rec.get("rc").asObject();
+                if (rc instanceof Number n) rideCount = n.intValue();
+            }
+            result.consume();
         } catch (Exception ex) {
             org.slf4j.LoggerFactory.getLogger(RideService.class)
                     .error("Neo4j mergeRodeWith failed for user={} driver={} ride={}: {}",
