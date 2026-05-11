@@ -2,7 +2,7 @@ package com.team21.uber.location.dto;
 
 import java.time.LocalDateTime;
 
-public class DeliveryPerformanceDTO {
+public class DriverMovementSummaryDTO {
 
     private Long driverId;
     private String driverName;
@@ -87,8 +87,8 @@ public class DeliveryPerformanceDTO {
         public Builder firstTimestamp(LocalDateTime v) { this.firstTimestamp = v; return this; }
         public Builder lastTimestamp(LocalDateTime v) { this.lastTimestamp = v; return this; }
 
-        public DeliveryPerformanceDTO build() {
-            DeliveryPerformanceDTO dto = new DeliveryPerformanceDTO();
+        public DriverMovementSummaryDTO build() {
+            DriverMovementSummaryDTO dto = new DriverMovementSummaryDTO();
             dto.setDriverId(driverId);
             dto.setDriverName(driverName);
             dto.setTotalLocationPoints(totalLocationPoints);

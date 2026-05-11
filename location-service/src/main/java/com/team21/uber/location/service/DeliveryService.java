@@ -99,7 +99,7 @@ public class DeliveryService {
         return DeliveryResponse.fromEntity(delivery);
     }
 
-    public List<NearbyDeliveryDTO> findNearbyDeliveries(double latitude, double longitude, double radiusKm) {
+    public List<NearbyDriverDTO> findNearbyDeliveries(double latitude, double longitude, double radiusKm) {
         validateCoordinates(latitude, longitude);
         if (radiusKm < 0) {
             throw new BadRequestException("radiusKm must be greater than or equal to 0");
@@ -110,7 +110,7 @@ public class DeliveryService {
                 .filter(location -> AVAILABLE_STATUS.equalsIgnoreCase(deliveryRepository.findDriverStatus(location.getDriverId())))
                 .map(location -> toNearbyDto(location, calculateDistanceKm(latitude, longitude, location.getLatitude(), location.getLongitude())))
                 .filter(location -> location.getDistanceKm() <= radiusKm)
-                .sorted(Comparator.comparing(NearbyDeliveryDTO::getDistanceKm))
+                .sorted(Comparator.comparing(NearbyDriverDTO::getDistanceKm))
                 .toList();
     }
 
@@ -227,8 +227,8 @@ public class DeliveryService {
         return Math.sqrt((latDifference * latDifference) + (lonDifference * lonDifference)) * 111;
     }
 
-    private NearbyDeliveryDTO toNearbyDto(Location delivery, double distanceKm) {
-        NearbyDeliveryDTO dto = new NearbyDeliveryDTO();
+    private NearbyDriverDTO toNearbyDto(Location delivery, double distanceKm) {
+        NearbyDriverDTO dto = new NearbyDriverDTO();
         dto.setDriverId(delivery.getDriverId());
         dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
         dto.setLatitude(delivery.getLatitude());
@@ -348,7 +348,7 @@ public class DeliveryService {
         return 0.0;
     }
 
-    public DeliveryPerformanceDTO getDriverSummary(Long driverId, LocalDate startDate, LocalDate endDate) {
+    public DriverMovementSummaryDTO getDriverSummary(Long driverId, LocalDate startDate, LocalDate endDate) {
         validateDriverId(driverId);
         ensureDriverExists(driverId);
 
@@ -365,7 +365,7 @@ public class DeliveryService {
         }
 
         String driverName = deliveryRepository.findDriverName(driverId);
-        DeliveryPerformanceDTO summary = new DeliveryPerformanceDTO();
+        DriverMovementSummaryDTO summary = new DriverMovementSummaryDTO();
         summary.setDriverId(driverId);
         summary.setDriverName(driverName);
 
@@ -395,7 +395,7 @@ public class DeliveryService {
         return summary;
     }
 
-    public List<DelayedDeliveryDTO> findDelayedDeliveries(double maxEstimatedArrival, long sinceMinutes) {
+    public List<StationaryDriverDTO> findDelayedDeliveries(double maxEstimatedArrival, long sinceMinutes) {
         if (maxEstimatedArrival < 0) {
             throw new BadRequestException("maxSpeed must be greater than or equal to 0");
         }
@@ -413,8 +413,8 @@ public class DeliveryService {
                 .toList();
     }
 
-    private DelayedDeliveryDTO toDelayedDto(Location delivery) {
-        DelayedDeliveryDTO dto = new DelayedDeliveryDTO();
+    private StationaryDriverDTO toDelayedDto(Location delivery) {
+        StationaryDriverDTO dto = new StationaryDriverDTO();
         dto.setDriverId(delivery.getDriverId());
         dto.setDriverName(deliveryRepository.findDriverName(delivery.getDriverId()));
         dto.setLatitude(delivery.getLatitude());
