@@ -5,6 +5,15 @@ target/
 .kotlin
 .env
 
+# Grader runtime artifacts
+.grader-cache/
+.cassandra-shim/
+.claude/
+.m2/
+.mvn/
+**/.m2/
+M2_HANDOFF/
+
 ### IntelliJ IDEA ###
 .idea/modules.xml
 .idea/jarRepositories.xml
