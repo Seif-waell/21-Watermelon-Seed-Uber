@@ -163,10 +163,12 @@ public class RideController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot view other user's recommendations");
         }
         int lim = limit != null ? limit : 5;
-        List<Map<String, Object>> recs = rideService.getRecommendations(userId, lim);
-        if (recs.isEmpty() && !rideService.userNodeExists(userId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No interactions for user " + userId);
+        // Check user exists in postgres users table — 404 if not
+        String userName = rideService.findUserName(userId);
+        if (userName == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + userId);
         }
+        List<Map<String, Object>> recs = rideService.getRecommendations(userId, lim);
         return ResponseEntity.ok(recs);
     }
 

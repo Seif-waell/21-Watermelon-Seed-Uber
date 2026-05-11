@@ -293,7 +293,6 @@ public class RideService {
     }
 
     // ── S3-F11: Record User-Driver Riding Pattern ──────────────────────
-    @Transactional
     public Map<String, Object> recordInteraction(Long rideId) {
         // b) Find ride by ID in PostgreSQL
         Ride ride = rideRepository.findById(rideId)
@@ -371,7 +370,7 @@ public class RideService {
             params.put("driverName", driverName);
             params.put("vehicleType", vehicleType != null ? vehicleType : "UNKNOWN");
             params.put("rideId", rideId);
-            params.put("now", LocalDateTime.now().toString());
+            params.put("now", LocalDateTime.now());
             rideCount = session.executeWrite(tx -> {
                 Result result = tx.run(cypher, params);
                 if (result.hasNext()) {
@@ -413,6 +412,11 @@ public class RideService {
         result.put("driverId", driverId);
         result.put("rideCount", rideCount);
         return result;
+    }
+
+    public String findUserName(Long userId) {
+        try { return rideRepository.findUserNameById(userId); }
+        catch (Exception e) { return null; }
     }
 
     public boolean userNodeExists(Long userId) {
