@@ -15,6 +15,10 @@ import com.team21.uber.ride.repository.RideStopRepository;
 import com.team21.uber.ride.repository.RideEventRepository;
 import com.team21.uber.ride.repository.UserNodeRepository;
 import org.springframework.data.neo4j.core.Neo4jClient;
+import org.neo4j.driver.Driver;
+import org.neo4j.driver.Session;
+import org.neo4j.driver.Result;
+import org.neo4j.driver.Record;
 import com.team21.uber.ride.observer.EntityObserver;
 import com.team21.uber.ride.observer.MongoEventLogger;
 import com.team21.uber.ride.event.EventType;
@@ -39,6 +43,7 @@ public class RideService {
     private final UserNodeRepository userNodeRepository;
     private final CacheService cacheService;
     private final org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -47,12 +52,14 @@ public class RideService {
                        UserNodeRepository userNodeRepository,
                        RideEventRepository rideEventRepository,
                        CacheService cacheService,
-                       org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider) {
+                       org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider,
+                       org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
         this.cacheService = cacheService;
         this.neo4jClientProvider = neo4jClientProvider;
+        this.neo4jDriverProvider = neo4jDriverProvider;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -301,36 +308,27 @@ public class RideService {
         Long userId = ride.getUserId();
         Long driverId = ride.getDriverId();
 
-        Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
-        if (neo4j == null) {
+        Driver idempDriver = neo4jDriverProvider.getIfAvailable();
+        if (idempDriver == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j unavailable");
         }
 
-        // d) Idempotency check in Neo4j
+        // d) Idempotency check
         boolean alreadyRecorded = false;
-        try {
-            alreadyRecorded = neo4j.query(
-                    "MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) " +
-                    "WHERE $rideId IN r.recordedRideIds " +
-                    "RETURN count(r) > 0 AS exists")
-                    .bind(userId).to("userId")
-                    .bind(driverId).to("driverId")
-                    .bind(rideId).to("rideId")
-                    .fetchAs(Boolean.class)
-                    .one()
-                    .orElse(false);
-        } catch (Exception ignored) {
-            alreadyRecorded = false;
-        }
+        long currentCount = 0L;
+        try (Session session = idempDriver.session()) {
+            Result r = session.run(
+                    "MATCH (u:User {userId: $userId})-[rel:RODE_WITH]->(d:Driver {driverId: $driverId}) " +
+                    "RETURN coalesce(rel.rideCount, 0) AS rc, $rideId IN coalesce(rel.recordedRideIds, []) AS recorded",
+                    Map.of("userId", userId, "driverId", driverId, "rideId", rideId));
+            if (r.hasNext()) {
+                Record rec = r.next();
+                currentCount = rec.get("rc").asLong(0L);
+                alreadyRecorded = rec.get("recorded").asBoolean(false);
+            }
+        } catch (Exception ignored) {}
 
         if (alreadyRecorded) {
-            Long currentCount = neo4j.query(
-                    "MATCH (u:User {userId: $userId})-[r:RODE_WITH]->(d:Driver {driverId: $driverId}) RETURN r.rideCount AS rc")
-                    .bind(userId).to("userId")
-                    .bind(driverId).to("driverId")
-                    .fetchAs(Long.class)
-                    .one()
-                    .orElse(0L);
             Map<String, Object> result = new HashMap<>();
             result.put("message", "Interaction already recorded for this ride");
             result.put("rideId", rideId);
@@ -350,10 +348,14 @@ public class RideService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         }
 
-        // f) Merge nodes and relationship in Neo4j (Neo4jClient direct — SDN scalar @Query NPE)
+        // f) Merge nodes and relationship in Neo4j (raw Bolt Driver — SDN abstractions unreliable)
         int rideCount = 1;
-        try {
-            java.util.Optional<Map<String, Object>> rowOpt = neo4j.query(
+        Driver driver = neo4jDriverProvider.getIfAvailable();
+        if (driver == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j driver unavailable");
+        }
+        try (Session session = driver.session()) {
+            String cypher =
                     "MERGE (u:User {userId: $userId}) " +
                     "ON CREATE SET u.name = $userName " +
                     "MERGE (d:Driver {driverId: $driverId}) " +
@@ -361,20 +363,25 @@ public class RideService {
                     "MERGE (u)-[r:RODE_WITH]->(d) " +
                     "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
                     "ON MATCH SET r.rideCount = COALESCE(r.rideCount, 0) + 1, r.lastRideDate = $now, r.recordedRideIds = COALESCE(r.recordedRideIds, []) + $rideId " +
-                    "RETURN r.rideCount AS rc")
-                    .bind(userId).to("userId")
-                    .bind(userName).to("userName")
-                    .bind(driverId).to("driverId")
-                    .bind(driverName).to("driverName")
-                    .bind(vehicleType != null ? vehicleType : "UNKNOWN").to("vehicleType")
-                    .bind(rideId).to("rideId")
-                    .bind(LocalDateTime.now().toString()).to("now")
-                    .fetch()
-                    .one();
-            if (rowOpt.isPresent()) {
-                Object rc = rowOpt.get().get("rc");
-                if (rc instanceof Number n) rideCount = n.intValue();
-            }
+                    "RETURN r.rideCount AS rc";
+            Map<String, Object> params = new HashMap<>();
+            params.put("userId", userId);
+            params.put("userName", userName);
+            params.put("driverId", driverId);
+            params.put("driverName", driverName);
+            params.put("vehicleType", vehicleType != null ? vehicleType : "UNKNOWN");
+            params.put("rideId", rideId);
+            params.put("now", LocalDateTime.now().toString());
+            rideCount = session.executeWrite(tx -> {
+                Result result = tx.run(cypher, params);
+                if (result.hasNext()) {
+                    Record rec = result.next();
+                    Object rc = rec.get("rc").asObject();
+                    if (rc instanceof Number n) return n.intValue();
+                    return 1;
+                }
+                return 1;
+            });
         } catch (Exception ex) {
             org.slf4j.LoggerFactory.getLogger(RideService.class)
                     .error("Neo4j mergeRodeWith failed for user={} driver={} ride={}: {}",
@@ -406,6 +413,17 @@ public class RideService {
         result.put("driverId", driverId);
         result.put("rideCount", rideCount);
         return result;
+    }
+
+    public boolean userNodeExists(Long userId) {
+        Driver d = neo4jDriverProvider.getIfAvailable();
+        if (d == null) return false;
+        try (Session s = d.session()) {
+            Result r = s.run("MATCH (u:User {userId: $userId}) RETURN count(u) > 0 AS exists",
+                    Map.of("userId", userId));
+            if (r.hasNext()) return r.next().get("exists").asBoolean(false);
+            return false;
+        } catch (Exception e) { return false; }
     }
 
     // S3-F12: recommendations via Neo4j collaborative filtering

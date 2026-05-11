@@ -427,21 +427,27 @@ public class DriverService {
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────
 
-    public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
+    @org.springframework.cache.annotation.Cacheable(value = "S2-F5",
+            key = "T(java.util.Objects).toString(#type,'null') + ':' + T(java.util.Objects).toString(#status,'null')")
+    public List<Long> getDriverIdsByVehicleType(String type, DriverStatus status) {
         if (type == null || type.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "vehicle type is required");
         }
         try {
             VehicleType.valueOf(type.toUpperCase());
         } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Invalid vehicle type: " + type
-            );
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid vehicle type: " + type);
         }
+        return driverRepository
+                .findByVehicleTypeAndOptionalStatus(type, status != null ? status.name() : null)
+                .stream().map(Driver::getId).toList();
+    }
 
-        return driverRepository.findByVehicleTypeAndOptionalStatus(
-                type, status != null ? status.name() : null);
+    public List<Driver> getDriversByVehicleType(String type, DriverStatus status) {
+        List<Long> ids = getDriverIdsByVehicleType(type, status);
+        if (ids.isEmpty()) return new ArrayList<>();
+        return driverRepository.findAllById(ids);
     }
 
     // ── S2-F6: Top Rated Drivers ─────────────────────────────────

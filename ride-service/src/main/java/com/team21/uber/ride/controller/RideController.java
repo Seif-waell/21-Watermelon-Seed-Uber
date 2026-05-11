@@ -162,8 +162,12 @@ public class RideController {
                 && !callerId.equals(userId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot view other user's recommendations");
         }
-        int lim = limit != null ? limit : 10;
-        return ResponseEntity.ok(rideService.getRecommendations(userId, lim));
+        int lim = limit != null ? limit : 5;
+        List<Map<String, Object>> recs = rideService.getRecommendations(userId, lim);
+        if (recs.isEmpty() && !rideService.userNodeExists(userId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No interactions for user " + userId);
+        }
+        return ResponseEntity.ok(recs);
     }
 
     // S3-F11: Record User-Driver Riding Pattern
