@@ -1,47 +1,53 @@
 package com.team21.uber.location.dto;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Aggregated dashboard payload combining Mongo + Cassandra signals.
- * Built via the static inner Builder.
- */
 public class LocationAnalyticsDTO {
 
-    private long totalTrackingPoints;
-    private int driversTracked;
+    private long totalLocationEvents;
+    private int activeDrivers;
+    private double averageSpeed;
+    private Map<Integer, Long> eventsByHour = new LinkedHashMap<>();
     private List<Map<String, Object>> geographicCoverage = new ArrayList<>();
-    private List<Map<String, Object>> peakHours = new ArrayList<>();
 
     public LocationAnalyticsDTO() {}
 
     public static Builder builder() { return new Builder(); }
 
-    public long getTotalTrackingPoints() { return totalTrackingPoints; }
-    public void setTotalTrackingPoints(long totalTrackingPoints) { this.totalTrackingPoints = totalTrackingPoints; }
+    public long getTotalLocationEvents() { return totalLocationEvents; }
+    public void setTotalLocationEvents(long v) { this.totalLocationEvents = v; }
 
-    public int getDriversTracked() { return driversTracked; }
-    public void setDriversTracked(int driversTracked) { this.driversTracked = driversTracked; }
+    public int getActiveDrivers() { return activeDrivers; }
+    public void setActiveDrivers(int v) { this.activeDrivers = v; }
+
+    public double getAverageSpeed() { return averageSpeed; }
+    public void setAverageSpeed(double v) { this.averageSpeed = v; }
+
+    public Map<Integer, Long> getEventsByHour() { return eventsByHour; }
+    public void setEventsByHour(Map<Integer, Long> v) {
+        this.eventsByHour = v == null ? new LinkedHashMap<>() : v;
+    }
 
     public List<Map<String, Object>> getGeographicCoverage() { return geographicCoverage; }
-    public void setGeographicCoverage(List<Map<String, Object>> geographicCoverage) { this.geographicCoverage = geographicCoverage; }
-
-    public List<Map<String, Object>> getPeakHours() { return peakHours; }
-    public void setPeakHours(List<Map<String, Object>> peakHours) { this.peakHours = peakHours; }
+    public void setGeographicCoverage(List<Map<String, Object>> v) {
+        this.geographicCoverage = v == null ? new ArrayList<>() : v;
+    }
 
     public static class Builder {
         private final LocationAnalyticsDTO dto = new LocationAnalyticsDTO();
 
-        public Builder totalTrackingPoints(long v) { dto.totalTrackingPoints = v; return this; }
-        public Builder driversTracked(int v) { dto.driversTracked = v; return this; }
-        public Builder geographicCoverage(List<Map<String, Object>> v) {
-            dto.geographicCoverage = v == null ? new ArrayList<>() : v;
+        public Builder totalLocationEvents(long v) { dto.totalLocationEvents = v; return this; }
+        public Builder activeDrivers(int v) { dto.activeDrivers = v; return this; }
+        public Builder averageSpeed(double v) { dto.averageSpeed = v; return this; }
+        public Builder eventsByHour(Map<Integer, Long> v) {
+            dto.eventsByHour = v == null ? new LinkedHashMap<>() : v;
             return this;
         }
-        public Builder peakHours(List<Map<String, Object>> v) {
-            dto.peakHours = v == null ? new ArrayList<>() : v;
+        public Builder geographicCoverage(List<Map<String, Object>> v) {
+            dto.geographicCoverage = v == null ? new ArrayList<>() : v;
             return this;
         }
 

@@ -6,7 +6,9 @@ import com.team21.uber.location.dto.LocationAnalyticsDTO;
 import com.team21.uber.location.dto.LocationTrackingDTO;
 import com.team21.uber.location.events.LocationEvent;
 import com.team21.uber.location.events.LocationEventRepository;
+import com.team21.uber.location.model.Location;
 import com.team21.uber.location.model.LocationTrackingEvent;
+import com.team21.uber.location.repository.DeliveryRepository;
 import com.team21.uber.location.repository.LocationTrackingRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,15 +37,18 @@ public class LocationAnalyticsAggregator {
 
     private final ObjectProvider<LocationEventRepository> locationEventRepoProvider;
     private final ObjectProvider<LocationTrackingRepository> trackingRepoProvider;
+    private final DeliveryRepository deliveryRepository;
     private final MongoDocumentAdapter mongoDocumentAdapter;
     private final CassandraRowAdapter cassandraRowAdapter;
 
     public LocationAnalyticsAggregator(ObjectProvider<LocationEventRepository> locationEventRepoProvider,
                                        ObjectProvider<LocationTrackingRepository> trackingRepoProvider,
+                                       DeliveryRepository deliveryRepository,
                                        MongoDocumentAdapter mongoDocumentAdapter,
                                        CassandraRowAdapter cassandraRowAdapter) {
         this.locationEventRepoProvider = locationEventRepoProvider;
         this.trackingRepoProvider = trackingRepoProvider;
+        this.deliveryRepository = deliveryRepository;
         this.mongoDocumentAdapter = mongoDocumentAdapter;
         this.cassandraRowAdapter = cassandraRowAdapter;
     }
@@ -55,10 +60,37 @@ public class LocationAnalyticsAggregator {
         Instant startInstant = startLdt.toInstant(ZoneOffset.UTC);
         Instant endInstant = endLdt.toInstant(ZoneOffset.UTC);
 
-        long totalTrackingPoints = 0L;
+        long totalLocationEvents = 0L;
         Set<String> drivers = new HashSet<>();
         List<Map<String, Object>> geographicCoverage = new ArrayList<>();
-        Map<Integer, Long> hourCounts = new LinkedHashMap<>();
+        Map<Integer, Long> eventsByHour = new LinkedHashMap<>();
+        double speedSum = 0.0;
+        long speedSamples = 0L;
+
+        try {
+            List<Location> locations = deliveryRepository.findByTimestampBetweenOrderByTimestampAsc(startLdt, endLdt);
+            for (Location loc : locations) {
+                if (loc == null || loc.getTimestamp() == null) continue;
+                totalLocationEvents++;
+                if (loc.getDriverId() != null) drivers.add(String.valueOf(loc.getDriverId()));
+                if (loc.getLatitude() != null && loc.getLongitude() != null) {
+                    Map<String, Object> entry = new HashMap<>();
+                    entry.put("driverId", loc.getDriverId());
+                    entry.put("latitude", loc.getLatitude());
+                    entry.put("longitude", loc.getLongitude());
+                    geographicCoverage.add(entry);
+                }
+                Map<String, Object> meta = loc.getMetadata();
+                if (meta != null && meta.get("speed") instanceof Number speedNum) {
+                    speedSum += speedNum.doubleValue();
+                    speedSamples++;
+                }
+                int hour = loc.getTimestamp().getHour();
+                eventsByHour.merge(hour, 1L, Long::sum);
+            }
+        } catch (Exception ex) {
+            log.warn("Postgres locations query failed for analytics: {}", ex.getMessage());
+        }
 
         LocationTrackingRepository trackingRepo = trackingRepoProvider.getIfAvailable();
         if (trackingRepo != null) {
@@ -71,7 +103,7 @@ public class LocationAnalyticsAggregator {
                     LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
                     if (dto == null) continue;
 
-                    totalTrackingPoints++;
+                    totalLocationEvents++;
                     if (dto.getDriverId() != null) drivers.add(dto.getDriverId());
 
                     if (dto.getLatitude() != null && dto.getLongitude() != null) {
@@ -82,8 +114,13 @@ public class LocationAnalyticsAggregator {
                         geographicCoverage.add(entry);
                     }
 
+                    if (dto.getSpeed() != null) {
+                        speedSum += dto.getSpeed();
+                        speedSamples++;
+                    }
+
                     int hour = row.getTimestamp().atZone(ZoneOffset.UTC).getHour();
-                    hourCounts.merge(hour, 1L, Long::sum);
+                    eventsByHour.merge(hour, 1L, Long::sum);
                 }
             } catch (Exception ex) {
                 log.warn("Cassandra unavailable for analytics: {}", ex.getMessage());
@@ -100,56 +137,79 @@ public class LocationAnalyticsAggregator {
                     Map<String, Object> adapted = mongoDocumentAdapter.adapt(ev);
                     Object did = adapted.get("driverId");
                     if (did != null) drivers.add(String.valueOf(did));
-                    int hour = ev.getTimestamp().getHour();
-                    hourCounts.merge(hour, 1L, Long::sum);
                 }
             } catch (Exception ex) {
                 log.warn("Mongo unavailable for analytics: {}", ex.getMessage());
             }
         }
 
-        List<Map<String, Object>> peakHours = hourCounts.entrySet().stream()
-                .sorted(Map.Entry.<Integer, Long>comparingByValue().reversed())
-                .map(e -> {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("hour", e.getKey());
-                    m.put("count", e.getValue());
-                    return m;
-                })
-                .toList();
+        double averageSpeed = speedSamples > 0 ? speedSum / speedSamples : 0.0;
 
         return LocationAnalyticsDTO.builder()
-                .totalTrackingPoints(totalTrackingPoints)
-                .driversTracked(drivers.size())
+                .totalLocationEvents(totalLocationEvents)
+                .activeDrivers(drivers.size())
+                .averageSpeed(averageSpeed)
+                .eventsByHour(eventsByHour)
                 .geographicCoverage(geographicCoverage)
-                .peakHours(peakHours)
                 .build();
     }
 
-    @Cacheable(cacheNames = "dto-10m",
-            key = "'timeline:' + #driverId + ':' + #startTime + ':' + #endTime + ':' + #limit")
     public List<LocationTrackingDTO> aggregateTimeline(String driverId, Instant startTime, Instant endTime, Integer limit) {
-        LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
-        if (repo == null) return List.of();
-        try {
-            List<LocationTrackingEvent> rows;
-            if (startTime != null && endTime != null) {
-                rows = repo.findByDriverIdAndTimestampRange(driverId, startTime, endTime);
-            } else {
-                rows = repo.findByDriverId(driverId);
+        List<LocationTrackingDTO> result = new ArrayList<>();
+
+        Long driverIdLong = null;
+        try { driverIdLong = Long.valueOf(driverId); } catch (NumberFormatException ignored) {}
+
+        if (driverIdLong != null) {
+            try {
+                LocalDateTime startLdt = startTime == null ? LocalDateTime.of(1970, 1, 1, 0, 0)
+                        : LocalDateTime.ofInstant(startTime, ZoneOffset.UTC);
+                LocalDateTime endLdt = endTime == null ? LocalDateTime.now().plusYears(10)
+                        : LocalDateTime.ofInstant(endTime, ZoneOffset.UTC);
+                List<Location> locations = deliveryRepository
+                        .findByDriver_IdAndTimestampBetweenOrderByTimestampAsc(driverIdLong, startLdt, endLdt);
+                for (Location loc : locations) {
+                    if (loc == null) continue;
+                    Double speed = null;
+                    Map<String, Object> meta = loc.getMetadata();
+                    if (meta != null && meta.get("speed") instanceof Number n) speed = n.doubleValue();
+                    LocationTrackingDTO dto = LocationTrackingDTO.builder()
+                            .trackingId(null)
+                            .driverId(driverId)
+                            .latitude(loc.getLatitude())
+                            .longitude(loc.getLongitude())
+                            .speed(speed)
+                            .timestamp(loc.getTimestamp() == null ? null : loc.getTimestamp().toInstant(ZoneOffset.UTC))
+                            .success(true)
+                            .build();
+                    result.add(dto);
+                }
+            } catch (Exception ex) {
+                log.warn("Postgres timeline query failed: {}", ex.getMessage());
             }
-            List<LocationTrackingDTO> result = new ArrayList<>();
-            for (LocationTrackingEvent row : rows) {
-                LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
-                if (dto != null) result.add(dto);
-            }
-            result.sort(Comparator.comparing(LocationTrackingDTO::getTimestamp,
-                    Comparator.nullsLast(Comparator.reverseOrder())));
-            int max = (limit == null || limit <= 0) ? result.size() : Math.min(limit, result.size());
-            return new ArrayList<>(result.subList(0, max));
-        } catch (Exception ex) {
-            log.warn("Cassandra unavailable for timeline: {}", ex.getMessage());
-            return List.of();
         }
+
+        LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
+        if (repo != null && driverIdLong != null) {
+            try {
+                List<LocationTrackingEvent> rows;
+                if (startTime != null && endTime != null) {
+                    rows = repo.findByDriverIdAndTimestampRange(driverIdLong, startTime, endTime);
+                } else {
+                    rows = repo.findByDriverId(driverIdLong);
+                }
+                for (LocationTrackingEvent row : rows) {
+                    LocationTrackingDTO dto = cassandraRowAdapter.adapt(row);
+                    if (dto != null) result.add(dto);
+                }
+            } catch (Exception ex) {
+                log.warn("Cassandra unavailable for timeline: {}", ex.getMessage());
+            }
+        }
+
+        result.sort(Comparator.comparing(LocationTrackingDTO::getTimestamp,
+                Comparator.nullsLast(Comparator.reverseOrder())));
+        int max = (limit == null || limit <= 0) ? result.size() : Math.min(limit, result.size());
+        return new ArrayList<>(result.subList(0, max));
     }
 }

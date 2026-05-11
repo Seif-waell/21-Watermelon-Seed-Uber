@@ -109,8 +109,8 @@ public class LocationAnalyticsService {
         Map<String, Object> details = new HashMap<>();
         details.put("startDate", startDate.toString());
         details.put("endDate", endDate.toString());
-        details.put("totalTrackingPoints", dto.getTotalTrackingPoints());
-        details.put("driversTracked", dto.getDriversTracked());
+        details.put("totalLocationEvents", dto.getTotalLocationEvents());
+        details.put("activeDrivers", dto.getActiveDrivers());
         publish("ANALYTICS_VIEWED", null, Map.of("details", details));
 
         return dto;
@@ -129,19 +129,22 @@ public class LocationAnalyticsService {
         Instant now = Instant.now();
         boolean success = false;
 
+        Long driverIdLong = null;
+        try { driverIdLong = Long.valueOf(driverId); } catch (NumberFormatException ignored) {}
+
         LocationTrackingRepository repo = trackingRepoProvider.getIfAvailable();
-        if (repo != null) {
+        if (repo != null && driverIdLong != null) {
             try {
                 LocationTrackingEvent row = new LocationTrackingEvent(
-                        driverId, now, trackingId,
+                        driverIdLong, now, trackingId,
                         request.getLatitude(), request.getLongitude(), request.getAccuracy(),
                         request.getSpeed(), request.getHeading(), request.getNotes());
                 repo.save(row);
                 success = true;
             } catch (Exception ex) {
-                log.warn("Cassandra unavailable for tracking record: {}", ex.getMessage());
+                log.warn("Cassandra save failed for tracking record (driver={}): {}", driverId, ex.toString());
             }
-        } else {
+        } else if (repo == null) {
             log.warn("Cassandra repository not available; tracking row not persisted for driver {}", driverId);
         }
 

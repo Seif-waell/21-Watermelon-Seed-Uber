@@ -46,15 +46,17 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     @Query(value = """
     SELECT * FROM payments
-    WHERE (:start IS NULL OR created_at >= :start)
-      AND (:end IS NULL OR created_at <= :end)
-      AND (:status IS NULL OR status::text = :status)
+    WHERE (CAST(:start AS timestamp) IS NULL OR created_at >= CAST(:start AS timestamp))
+      AND (CAST(:end AS timestamp) IS NULL OR created_at <= CAST(:end AS timestamp))
+      AND (CAST(:status AS text) IS NULL OR status::text = CAST(:status AS text))
+      AND (CAST(:userId AS bigint) IS NULL OR user_id = CAST(:userId AS bigint))
     ORDER BY created_at DESC
     """, nativeQuery = true)
     List<Payment> searchByStatusAndDateRange(
             @Param("status") String status,
             @Param("start") LocalDateTime start,
-            @Param("end") LocalDateTime end);
+            @Param("end") LocalDateTime end,
+            @Param("userId") Long userId);
 
     @Query(value = "SELECT status FROM rides WHERE id = :rideId", nativeQuery = true)
     String findRideStatusById(@Param("rideId") Long rideId);
@@ -63,7 +65,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     String findRideMetadataById(@Param("rideId") Long rideId);
 
     @Query(value = "SELECT fare, user_id FROM rides WHERE id = :rideId", nativeQuery = true)
-    Object[] findRideDetailsById(@Param("rideId") Long rideId);
+    List<Object[]> findRideDetailsById(@Param("rideId") Long rideId);
 
     @Query(value = "SELECT * FROM payments WHERE ride_id = :rideId AND status = 'PENDING' LIMIT 1",
             nativeQuery = true)

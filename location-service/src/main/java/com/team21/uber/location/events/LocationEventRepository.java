@@ -5,5 +5,5 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.List;
 
 public interface LocationEventRepository extends MongoRepository<LocationEvent, String> {
-    List<LocationEvent> findByDriverIdOrderByTimestampDesc(String driverId);
+    List<LocationEvent> findByDriverIdOrderByTimestampDesc(Object driverId);
 }

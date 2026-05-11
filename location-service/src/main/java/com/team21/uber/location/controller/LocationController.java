@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
 /**
@@ -69,6 +71,7 @@ public class LocationController {
     @PostMapping("/{driverId}/tracking")
     public ResponseEntity<LocationTrackingDTO> recordTracking(@PathVariable String driverId,
                                                               @RequestBody LocationTrackingRequest request) {
+        requireDriverExists(driverId);
         LocationTrackingDTO dto = analyticsService.recordTracking(driverId, request);
         return ResponseEntity.status(HttpStatus.CREATED).body(dto);
     }
@@ -76,20 +79,24 @@ public class LocationController {
     @GetMapping("/{driverId}/tracking")
     public ResponseEntity<List<LocationTrackingDTO>> getTrackingTimeline(
             @PathVariable String driverId,
-            @RequestParam(required = false) Instant startTime,
-            @RequestParam(required = false) Instant endTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
             @RequestParam(required = false, defaultValue = "100") Integer limit) {
         requireDriverExists(driverId);
-        return ResponseEntity.ok(analyticsService.getTimeline(driverId, startTime, endTime, limit));
+        Instant start = startTime == null ? null : startTime.toInstant(ZoneOffset.UTC);
+        Instant end = endTime == null ? null : endTime.toInstant(ZoneOffset.UTC);
+        return ResponseEntity.ok(analyticsService.getTimeline(driverId, start, end, limit));
     }
 
     @GetMapping("/{driverId}/timeline")
     public ResponseEntity<List<LocationTrackingDTO>> getTimeline(
             @PathVariable String driverId,
-            @RequestParam(required = false) Instant startTime,
-            @RequestParam(required = false) Instant endTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startTime,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endTime,
             @RequestParam(required = false, defaultValue = "100") Integer limit) {
         requireDriverExists(driverId);
-        return ResponseEntity.ok(analyticsService.getTimeline(driverId, startTime, endTime, limit));
+        Instant start = startTime == null ? null : startTime.toInstant(ZoneOffset.UTC);
+        Instant end = endTime == null ? null : endTime.toInstant(ZoneOffset.UTC);
+        return ResponseEntity.ok(analyticsService.getTimeline(driverId, start, end, limit));
     }
 }

@@ -72,12 +72,26 @@ public class DriverController {
 
     @GetMapping("/search/full-text")
     public ResponseEntity<List<DriverSearchResultDTO>> fullTextSearch(
-            @RequestParam String query,
+            @RequestParam(required = false) String query,
             @RequestParam(required = false) String vehicleType,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) Double minRating,
             @RequestParam(required = false) Double maxRating) {
-
+        if (minRating != null && (minRating < 0 || minRating > 5)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "minRating must be in [0,5]");
+        }
+        if (maxRating != null && (maxRating < 0 || maxRating > 5)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "maxRating must be in [0,5]");
+        }
+        if (minRating != null && maxRating != null && minRating > maxRating) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "minRating must be <= maxRating");
+        }
         return ResponseEntity.ok(
                 driverService.fullTextSearch(query, vehicleType, status, minRating, maxRating));
     }
@@ -193,8 +207,18 @@ public class DriverController {
     public Driver verifyDocument(
             @PathVariable Long driverId,
             @PathVariable Long documentId,
-            @RequestBody Map<String, Object> body) {
-        Long verifiedBy = Long.valueOf(body.get("verifiedBy").toString());
+            @RequestBody(required = false) Map<String, Object> body) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
+        Long verifiedBy = null;
+        if (body != null && body.get("verifiedBy") != null) {
+            try { verifiedBy = Long.valueOf(body.get("verifiedBy").toString()); }
+            catch (NumberFormatException ignored) {}
+        }
+        if (verifiedBy == null && auth != null && auth.getPrincipal() instanceof Long uid) {
+            verifiedBy = uid;
+        }
+        if (verifiedBy == null) verifiedBy = 0L;
         return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
     }
 

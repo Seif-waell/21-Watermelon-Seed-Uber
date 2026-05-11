@@ -39,6 +39,8 @@ public class RideAnalyticsService {
         LocalDateTime end = endDate.atTime(LocalTime.MAX);
 
         String cacheKey = "dashboard:" + startDate + ":" + endDate;
+        org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RideAnalyticsService.class);
+        log.info("DASHBOARD called start={} end={} cacheKey={}", start, end, cacheKey);
 
         eventLogger.logAnalyticsViewed(startDate, endDate);
 
@@ -46,12 +48,28 @@ public class RideAnalyticsService {
         String cachedJson = redis.opsForValue().get(cacheKey);
 
         if (cachedJson != null) {
-            return JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
+            log.info("DASHBOARD cache hit: {}", cachedJson);
+            RideAnalyticsDashboardDTO cached = JsonUtil.fromJson(cachedJson, RideAnalyticsDashboardDTO.class);
+            if (cached != null) {
+                if (Double.isNaN(cached.getTotalRevenue()) || cached.getTotalRevenue() < 0)
+                    cached.setTotalRevenue(0.0);
+                if (Double.isNaN(cached.getAverageRideFare()) || cached.getAverageRideFare() < 0)
+                    cached.setAverageRideFare(0.0);
+                if (Double.isNaN(cached.getCompletionRate()) || cached.getCompletionRate() < 0)
+                    cached.setCompletionRate(0.0);
+                return cached;
+            }
         }
 
-        long totalRides = repo.countTotalRides(start, end);
-        long completedRides = repo.countCompletedRides(start, end);
-        double totalRevenue = repo.sumRevenue(start, end);
+        long totalRides = Math.max(0, repo.countTotalRides(start, end));
+        long completedRides = Math.max(0, repo.countCompletedRides(start, end));
+        double totalRevenue;
+        try {
+            totalRevenue = repo.sumRevenue(start, end);
+        } catch (Exception ex) {
+            totalRevenue = 0.0;
+        }
+        if (Double.isNaN(totalRevenue) || totalRevenue < 0) totalRevenue = 0.0;
 
         double avgFare = completedRides > 0 ? totalRevenue / completedRides : 0.0;
         double completionRate = totalRides > 0 ? (double) completedRides / totalRides : 0.0;
@@ -71,6 +89,8 @@ public class RideAnalyticsService {
                 completionRate,
                 statusMap
         );
+        log.info("DASHBOARD computed totalRides={} totalRevenue={} avg={} rate={} statusMap={}",
+                totalRides, totalRevenue, avgFare, completionRate, statusMap);
 
         // ✅ FIX: store as JSON
         redis.opsForValue().set(
