@@ -84,17 +84,19 @@ services:
       start_period: 30s
 
   cassandra:
-    image: cassandra:latest
+    image: cassandra:4.1
     container_name: uber-cassandra
+    mem_limit: 1500m
+    mem_reservation: 1g
     ports:
       - "9042:9042"
     environment:
       CASSANDRA_CLUSTER_NAME: ubercluster
       CASSANDRA_DC: datacenter1
       CASSANDRA_KEYSPACE: uberks
-      MAX_HEAP_SIZE: 384M
-      HEAP_NEWSIZE: 96M
-      JVM_OPTS: "-Xms384m -Xmx384m -XX:MaxDirectMemorySize=256m -Dcassandra.skip_wait_for_gossip_to_settle=0 -Dcassandra.ring_delay_ms=1000 -Dcassandra.write_request_timeout_in_ms=30000"
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+      JVM_OPTS: "-Xms512m -Xmx512m -XX:MaxDirectMemorySize=256m -Dcassandra.skip_wait_for_gossip_to_settle=0 -Dcassandra.ring_delay_ms=1000 -Dcassandra.write_request_timeout_in_ms=30000"
     volumes:
       - cassandra-data:/var/lib/cassandra
     healthcheck:
