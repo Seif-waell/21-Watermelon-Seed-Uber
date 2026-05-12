@@ -33,6 +33,25 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("minRides") Integer minRides
     );
 
+    // M3 S1-F9 — local-only (rides table lives elsewhere after isolation).
+    // Cap candidate set at 100 per §2.12 N+1 guidance.
+    @Query(value = """
+        SELECT * FROM users
+        WHERE preferences ->> 'language' = :lang
+        LIMIT 100
+        """, nativeQuery = true)
+    List<User> findUsersByLanguage(@Param("lang") String lang);
+
+    // M3 S1-F6 — candidate set for top-riders (cap 100 per §2.12).
+    // Only RIDER role users; further sorting done after batch payment-totals Feign.
+    @Query(value = """
+        SELECT * FROM users
+        WHERE role = 'RIDER'
+        AND status = 'ACTIVE'
+        LIMIT 100
+        """, nativeQuery = true)
+    List<User> findAllForTopRiders();
+
     @Query("""
         SELECT u FROM User u
         WHERE

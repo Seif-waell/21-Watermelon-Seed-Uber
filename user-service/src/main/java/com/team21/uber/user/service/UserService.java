@@ -949,14 +949,22 @@ public class UserService {
     private final CacheInvalidator cacheInvalidator;
     private final EventPublisher eventPublisher;
 
+    // M3 Feign clients (lazy via ObjectProvider so tests/dev without ride/payment up don't break startup)
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.PaymentServiceClient> paymentClientProvider;
+
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
-                       EventPublisher eventPublisher) {
+                       EventPublisher eventPublisher,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.PaymentServiceClient> paymentClientProvider) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
+        this.rideClientProvider = rideClientProvider;
+        this.paymentClientProvider = paymentClientProvider;
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -1032,8 +1040,20 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
-        if (activeRideCount != null && activeRideCount > 0) {
+        // M3 S1-F4 — Feign call to ride-service (rides table now lives in ride-postgres).
+        int activeRideCount = 0;
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient != null) {
+            try {
+                activeRideCount = rideClient.getUserActiveRideCount(id);
+            } catch (feign.FeignException.NotFound e) {
+                activeRideCount = 0;
+            } catch (feign.FeignException e) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Ride service unavailable");
+            }
+        }
+        if (activeRideCount > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
         }
 
@@ -1101,10 +1121,26 @@ public class UserService {
         if (lang == null || lang.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "lang must not be blank");
         }
-        return userRepository.findUsersByLanguageAndMinCompletedRides(
-                lang.trim(),
-                minRides == null ? 0 : minRides
-        );
+        int min = minRides == null ? 0 : minRides;
+
+        // M3 S1-F9: query users locally by language preference (cap at 100 per §2.12).
+        // Then per-user Feign call to ride-service for completed-count.
+        java.util.List<User> candidates = userRepository.findUsersByLanguage(lang.trim());
+        if (candidates.size() > 100) candidates = candidates.subList(0, 100);
+
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient == null) return java.util.List.of();
+
+        return candidates.stream()
+                .filter(u -> {
+                    try {
+                        long completed = rideClient.getUserCompletedRideCount(u.getId());
+                        return completed >= min;
+                    } catch (feign.FeignException e) {
+                        return false;
+                    }
+                })
+                .collect(Collectors.toList());
     }
 
     // ── S1-F3: Ride Summary ───────────────────────────────────────────────────
@@ -1112,31 +1148,31 @@ public class UserService {
     @Cacheable(value = "S1-F3", key = "#userId")
     public UserRideSummaryDTO getUserRideSummary(Long userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
-
-        if (results == null || results.isEmpty()) {
-            return UserRideSummaryDTO.builder()
-                    .userId(user.getId())
-                    .name(user.getName())
-                    .totalRides(0)
-                    .completedRides(0)
-                    .cancelledRides(0)
-                    .totalSpent(0.0)
-                    .averageFare(0.0)
-                    .build();
+        // M3 S1-F3 — Feign call to ride-service (rides table now in ride-postgres).
+        com.team21.uber.contracts.dto.RideSummaryDTO summary =
+                com.team21.uber.contracts.dto.RideSummaryDTO.empty();
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient != null) {
+            try {
+                summary = rideClient.getUserRideSummary(userId);
+            } catch (feign.FeignException.NotFound e) {
+                summary = com.team21.uber.contracts.dto.RideSummaryDTO.empty();
+            } catch (feign.FeignException e) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Ride service unavailable");
+            }
         }
 
-        Object[] r = results.get(0);
         return UserRideSummaryDTO.builder()
-                .userId(((Number) r[0]).longValue())
-                .name((String) r[1])
-                .totalRides(((Number) r[2]).intValue())
-                .completedRides(((Number) r[3]).intValue())
-                .cancelledRides(((Number) r[4]).intValue())
-                .totalSpent(((Number) r[5]).doubleValue())
-                .averageFare(((Number) r[6]).doubleValue())
+                .userId(user.getId())
+                .name(user.getName())
+                .totalRides((int) summary.totalRides())
+                .completedRides((int) summary.completedRides())
+                .cancelledRides((int) summary.cancelledRides())
+                .totalSpent(summary.totalSpent() == null ? 0.0 : summary.totalSpent())
+                .averageFare(summary.averageFare() == null ? 0.0 : summary.averageFare())
                 .build();
     }
 
@@ -1148,15 +1184,38 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
         }
 
-        return userRepository.findTopRidersBySpending(startDate, endDate, limit)
-                .stream()
-                .map(row -> TopRiderDTO.builder()
-                        .userId(((Number) row[0]).longValue())
-                        .name((String) row[1])
-                        .totalSpent(((Number) row[2]).doubleValue())
-                        .rideCount(((Number) row[3]).longValue())
-                        .build()
-                )
+        // M3 S1-F6 + Bonus B: query users locally (cap 100 per §2.12), batch Feign to payment-service
+        // for per-user totals, then sort by total desc + take limit.
+        java.util.List<User> candidates = userRepository.findAllForTopRiders();
+        if (candidates.size() > 100) candidates = candidates.subList(0, 100);
+        if (candidates.isEmpty()) return java.util.List.of();
+
+        var paymentClient = paymentClientProvider.getIfAvailable();
+        if (paymentClient == null) return java.util.List.of();
+
+        java.util.List<Long> ids = candidates.stream().map(User::getId).collect(Collectors.toList());
+        String startStr = startDate.toLocalDate().toString();
+        String endStr   = endDate.toLocalDate().toString();
+        java.util.Map<Long, java.math.BigDecimal> totals;
+        try {
+            totals = paymentClient.getUserPaymentTotalsBatch(startStr, endStr, ids);
+        } catch (feign.FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Payment service unavailable");
+        }
+
+        return candidates.stream()
+                .map(u -> {
+                    java.math.BigDecimal total = totals.getOrDefault(u.getId(), java.math.BigDecimal.ZERO);
+                    return TopRiderDTO.builder()
+                            .userId(u.getId())
+                            .name(u.getName())
+                            .totalSpent(total.doubleValue())
+                            .rideCount(0L) // not derivable from payment-service alone (spec §3 S1-F6 note)
+                            .build();
+                })
+                .sorted((a, b) -> Double.compare(b.getTotalSpent(), a.getTotalSpent()))
+                .limit(limit)
                 .collect(Collectors.toList());
     }
 

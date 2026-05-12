@@ -45,6 +45,10 @@ public class RideService {
     private final org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider;
 
+    // M3 Feign clients
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
+
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
     public RideService(RideRepository rideRepository,
@@ -53,13 +57,17 @@ public class RideService {
                        RideEventRepository rideEventRepository,
                        CacheService cacheService,
                        org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider,
-                       org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider) {
+                       org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
         this.cacheService = cacheService;
         this.neo4jClientProvider = neo4jClientProvider;
         this.neo4jDriverProvider = neo4jDriverProvider;
+        this.userClientProvider = userClientProvider;
+        this.driverClientProvider = driverClientProvider;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -118,7 +126,8 @@ public class RideService {
                 .toList();
     }
 
-    // S3-F2
+    // S3-F2 — M3: Feign call to driver-service for availability. NO direct driver UPDATE —
+    // driver flip to BUSY happens via ride.placed event consumed by driver-service (Phase 5).
     @Transactional
     public Ride assignDriver(Long rideId, Long driverId) {
         Ride ride = rideRepository.findById(rideId)
@@ -126,17 +135,33 @@ public class RideService {
         if (ride.getStatus() != RideStatus.REQUESTED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
         }
-        String driverStatus = rideRepository.findDriverStatusById(driverId);
+
+        var driverClient = driverClientProvider.getIfAvailable();
+        if (driverClient == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
+        }
+        String driverStatus;
+        try {
+            driverStatus = driverClient.getDriverAvailability(driverId).status();
+        } catch (feign.FeignException.NotFound nf) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+        } catch (feign.FeignException fe) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
+        }
         if (driverStatus == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         }
-        if (!driverStatus.equals("AVAILABLE")) {
+        if (!"AVAILABLE".equals(driverStatus)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
         }
         ride.setDriverId(driverId);
         ride.setStatus(RideStatus.ACCEPTED);
-        rideRepository.updateDriverStatus(driverId, "BUSY");
-        return rideRepository.save(ride);
+        Ride saved = rideRepository.save(ride);
+
+        // TODO Phase 5 — publish ride.placed event; driver-service consumer flips driver to BUSY.
+        // For now (Phase 3), driver remains AVAILABLE in driver-postgres until event wiring lands.
+
+        return saved;
     }
 
     // S3-F3
@@ -335,13 +360,30 @@ public class RideService {
             return result;
         }
 
-        // e) Look up user and driver via M1 cross-service native SQL pattern (best-effort)
+        // e) M3 S3-F11 — look up user and driver via Feign (no more cross-service SQL).
         String userName = null;
         String driverName = null;
         String vehicleType = null;
-        try { userName = rideRepository.findUserNameById(userId); } catch (Exception ignored) {}
-        try { driverName = rideRepository.findDriverNameById(driverId); } catch (Exception ignored) {}
-        try { vehicleType = rideRepository.findDriverVehicleTypeById(driverId); } catch (Exception ignored) {}
+        var userClient = userClientProvider.getIfAvailable();
+        var driverClient = driverClientProvider.getIfAvailable();
+        if (userClient != null) {
+            try {
+                com.team21.uber.contracts.dto.UserDTO u = userClient.getUser(userId);
+                if (u != null) userName = u.name();
+            } catch (feign.FeignException ignored) {}
+        }
+        if (driverClient != null) {
+            try {
+                com.team21.uber.contracts.dto.DriverDTO d = driverClient.getDriver(driverId);
+                if (d != null) {
+                    driverName = d.name();
+                    if (d.vehicleDetails() != null) {
+                        Object vt = d.vehicleDetails().get("vehicleType");
+                        if (vt != null) vehicleType = vt.toString();
+                    }
+                }
+            } catch (feign.FeignException ignored) {}
+        }
         org.slf4j.LoggerFactory.getLogger(RideService.class)
                 .info("recordInteraction lookup userId={} userName={} driverId={} driverName={} vehicleType={}",
                         userId, userName, driverId, driverName, vehicleType);
@@ -429,13 +471,28 @@ public class RideService {
         } catch (Exception e) { return false; }
     }
 
-    // S3-F12: recommendations via Neo4j collaborative filtering
+    // S3-F12 — M3: caller-existence via Feign user-service, candidate enrichment via Feign driver-service.
     public List<Map<String, Object>> getRecommendations(Long userId, int limit) {
+        // M3 caller-existence check (§2.10).
+        var userClient = userClientProvider.getIfAvailable();
+        if (userClient != null) {
+            try {
+                userClient.getUser(userId);
+            } catch (feign.FeignException.NotFound nf) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + userId);
+            } catch (feign.FeignException ignored) {
+                // Service blip — degrade gracefully to empty recommendations.
+                return new ArrayList<>();
+            }
+        }
+
         Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
         if (neo4j == null) {
             return new ArrayList<>();
         }
         try {
+            // Candidate-set cap at 100 per §2.12 (N+1 Feign hazard).
+            int capped = Math.min(limit, 100);
             java.util.Collection<Map<String, Object>> rows = neo4j.query(
                     "MATCH (u:User {userId: $userId})-[:RODE_WITH]->(d:Driver) " +
                     "WITH u, collect(d.driverId) AS userDrivers " +
@@ -445,21 +502,39 @@ public class RideService {
                     "MATCH (other)-[r2:RODE_WITH]->(rec:Driver) " +
                     "WHERE NOT rec.driverId IN userDrivers " +
                     "WITH rec, sum(r2.rideCount) AS score " +
-                    "RETURN rec.driverId AS driverId, rec.name AS name, rec.vehicleType AS vehicleType, score " +
+                    "RETURN rec.driverId AS driverId, score " +
                     "ORDER BY score DESC LIMIT $limit")
                     .bind(userId).to("userId")
-                    .bind((long) limit).to("limit")
+                    .bind((long) capped).to("limit")
                     .fetch()
                     .all();
+            var driverClient = driverClientProvider.getIfAvailable();
             List<Map<String, Object>> out = new ArrayList<>();
             for (Map<String, Object> row : rows) {
                 Map<String, Object> dto = new HashMap<>();
                 Object did = row.get("driverId");
-                dto.put("driverId", did instanceof Number n ? n.longValue() : did);
-                dto.put("name", row.get("name"));
-                dto.put("vehicleType", row.get("vehicleType"));
+                Long driverIdResolved = did instanceof Number n ? n.longValue() : null;
+                dto.put("driverId", driverIdResolved);
                 Object sc = row.get("score");
                 dto.put("score", sc instanceof Number n ? n.longValue() : 0L);
+
+                // M3 S3-F12 — enrich name + vehicleType from driver-service via Feign (no SQL).
+                String name = null;
+                String vehicleType = null;
+                if (driverClient != null && driverIdResolved != null) {
+                    try {
+                        com.team21.uber.contracts.dto.DriverDTO d = driverClient.getDriver(driverIdResolved);
+                        if (d != null) {
+                            name = d.name();
+                            if (d.vehicleDetails() != null) {
+                                Object vt = d.vehicleDetails().get("vehicleType");
+                                if (vt != null) vehicleType = vt.toString();
+                            }
+                        }
+                    } catch (feign.FeignException ignored) {}
+                }
+                dto.put("name", name);
+                dto.put("vehicleType", vehicleType);
                 out.add(dto);
             }
             return out;

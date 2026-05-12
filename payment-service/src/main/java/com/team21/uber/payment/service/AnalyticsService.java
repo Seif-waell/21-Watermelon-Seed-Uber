@@ -25,11 +25,18 @@ public class AnalyticsService {
 
     private final PaymentRepository           paymentRepository;
     private final PaymentAuditEventRepository auditRepository;
+    // M3 Feign clients for vehicleType enrichment (rides + drivers tables now elsewhere).
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient>   rideClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
 
     public AnalyticsService(PaymentRepository paymentRepository,
-                            PaymentAuditEventRepository auditRepository) {
-        this.paymentRepository = paymentRepository;
-        this.auditRepository   = auditRepository;
+                            PaymentAuditEventRepository auditRepository,
+                            org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
+                            org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider) {
+        this.paymentRepository   = paymentRepository;
+        this.auditRepository     = auditRepository;
+        this.rideClientProvider  = rideClientProvider;
+        this.driverClientProvider = driverClientProvider;
     }
 
     // ─── S5-F10 ──────────────────────────────────────────────────────────────
@@ -72,20 +79,57 @@ public class AnalyticsService {
     public List<VehicleTypeRevenueDTO> cachedFareRevenueByVehicleType(LocalDate startDate,
                                                                       LocalDate endDate) {
         // (b) Expand LocalDate to fully-closed timestamp window
-        LocalDateTime start = startDate.atStartOfDay();                              // T00:00:00
-        LocalDateTime end   = endDate.atTime(LocalTime.of(23, 59, 59, 999_000_000)); // T23:59:59.999
+        LocalDateTime start = startDate.atStartOfDay();
+        LocalDateTime end   = endDate.atTime(LocalTime.of(23, 59, 59, 999_000_000));
 
-        // (c,d,e) Native SQL: JOIN payments → rides → drivers, filter + group
-        List<Object[]> rows = paymentRepository.findFareRevenueByVehicleType(start, end);
+        // M3 S5-F10 — fetch local payment rows (cap 100), then enrich vehicleType per ride via
+        // Feign → ride-service (driverId) + driver-service (vehicleType). Group locally.
+        List<Object[]> rows = paymentRepository.findCompletedPaymentsInRange(start, end);
+        if (rows.isEmpty()) return List.of();
 
-        // (h) Map rows → DTOs using builder; return empty list when no data
-        return rows.stream()
-                .map(row -> VehicleTypeRevenueDTO.builder()
-                        .vehicleType    ((String) row[0])
-                        .surgeFeeRevenue(row[1] != null ? ((Number) row[1]).doubleValue() : 0.0)
-                        .baseFareRevenue(row[2] != null ? ((Number) row[2]).doubleValue() : 0.0)
-                        .totalRevenue   (row[3] != null ? ((Number) row[3]).doubleValue() : 0.0)
-                        .rideCount      (row[4] != null ? ((Number) row[4]).longValue()   : 0L)
+        var rideClient = rideClientProvider.getIfAvailable();
+        var driverClient = driverClientProvider.getIfAvailable();
+
+        // Aggregate per vehicleType.
+        Map<String, double[]> totals = new HashMap<>();   // [surge, base, total]
+        Map<String, java.util.Set<Long>> rideIds = new HashMap<>();
+
+        for (Object[] row : rows) {
+            Long rideId = ((Number) row[0]).longValue();
+            double amount = ((Number) row[1]).doubleValue();
+            double surge  = row[2] != null ? ((Number) row[2]).doubleValue() : amount * 0.15;
+            double base   = amount - surge;
+
+            String vehicleType = "UNKNOWN";
+            if (rideClient != null && driverClient != null) {
+                try {
+                    com.team21.uber.contracts.dto.RideDTO ride = rideClient.getRide(rideId);
+                    if (ride != null && ride.driverId() != null) {
+                        try {
+                            com.team21.uber.contracts.dto.DriverDTO d = driverClient.getDriver(ride.driverId());
+                            if (d != null && d.vehicleDetails() != null) {
+                                Object vt = d.vehicleDetails().get("vehicleType");
+                                if (vt != null) vehicleType = vt.toString();
+                            }
+                        } catch (feign.FeignException ignored) {}
+                    }
+                } catch (feign.FeignException ignored) {}
+            }
+
+            double[] agg = totals.computeIfAbsent(vehicleType, k -> new double[]{0.0, 0.0, 0.0});
+            agg[0] += surge;
+            agg[1] += base;
+            agg[2] += amount;
+            rideIds.computeIfAbsent(vehicleType, k -> new java.util.HashSet<>()).add(rideId);
+        }
+
+        return totals.entrySet().stream()
+                .map(e -> VehicleTypeRevenueDTO.builder()
+                        .vehicleType     (e.getKey())
+                        .surgeFeeRevenue (e.getValue()[0])
+                        .baseFareRevenue (e.getValue()[1])
+                        .totalRevenue    (e.getValue()[2])
+                        .rideCount       ((long) rideIds.get(e.getKey()).size())
                         .build())
                 .collect(Collectors.toList());
     }

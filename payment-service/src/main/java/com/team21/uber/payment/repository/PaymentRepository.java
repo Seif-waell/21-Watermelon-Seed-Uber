@@ -101,33 +101,21 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                              @Param("method") String method,
                              @Param("transactionDetails") String transactionDetails);
 
+    // M3 S5-F10 — local-only payment rows in date range. Per-payment vehicleType enrichment
+    // happens via Feign (rides + drivers tables now elsewhere). Cap at 100 per §2.12.
+    // Returns columns: ride_id, amount, surge_fee (NULL if not in transaction_details).
     @Query(value = """
-        SELECT
-            d.vehicle_details ->> 'vehicleType'                              AS vehicleType,
-            SUM(
-                CASE
-                    WHEN jsonb_exists(p.transaction_details, 'surgeFee')
-                        THEN (p.transaction_details ->> 'surgeFee')::numeric
-                    ELSE p.amount * 0.15
-                END
-            )                                                                AS surgeFeeRevenue,
-            SUM(p.amount) - SUM(
-                CASE
-                    WHEN jsonb_exists(p.transaction_details, 'surgeFee')
-                        THEN (p.transaction_details ->> 'surgeFee')::numeric
-                    ELSE p.amount * 0.15
-                END
-            )                                                                AS baseFareRevenue,
-            SUM(p.amount)                                                    AS totalRevenue,
-            COUNT(DISTINCT p.ride_id)                                        AS rideCount
-        FROM  payments  p
-        JOIN  rides     r ON r.id       = p.ride_id
-        JOIN  drivers   d ON d.id       = r.driver_id
-        WHERE r.requested_at BETWEEN :start AND :end
+        SELECT p.ride_id, p.amount,
+               CASE WHEN jsonb_exists(p.transaction_details, 'surgeFee')
+                    THEN (p.transaction_details ->> 'surgeFee')::numeric
+                    ELSE NULL
+               END AS surge_fee
+        FROM payments p
+        WHERE p.created_at BETWEEN :start AND :end
           AND p.status = 'COMPLETED'
-        GROUP BY d.vehicle_details ->> 'vehicleType'
+        ORDER BY p.created_at DESC
+        LIMIT 100
         """, nativeQuery = true)
-    List<Object[]> findFareRevenueByVehicleType(
-            @Param("start") LocalDateTime start,
-            @Param("end") LocalDateTime end);
+    List<Object[]> findCompletedPaymentsInRange(@Param("start") LocalDateTime start,
+                                                @Param("end")   LocalDateTime end);
 }

@@ -51,12 +51,18 @@ public class DriverService {
         this.self = self;
     }
 
+    // M3 Feign clients
+    private final ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
+    private final ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
+
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
                          DriverDocumentRepository driverDocumentRepository,
                          ObjectProvider<DriverSearchRepository> searchRepoProvider,
                         ElasticsearchOperations elasticsearchOperations,
-                         ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher) {
+                         ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher,
+                         ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
+                         ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
@@ -64,6 +70,8 @@ public class DriverService {
         this.elasticsearchOperations = elasticsearchOperations;
         this.elasticsearchHitAdapter = elasticsearchHitAdapter;
         this.eventPublisher = eventPublisher;
+        this.rideClientProvider = rideClientProvider;
+        this.userClientProvider = userClientProvider;
     }
 
     public void publish(String action, Long driverId, Map<String, Object> extra) {
@@ -324,12 +332,27 @@ public class DriverService {
     Driver driver = driverRepository.findById(driverId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-    List<Object[]> stats = driverRepository.getDriverRideStats(driverId);
-    Object[] row = stats.isEmpty() ? new Object[]{0L, 0.0, 0.0} : stats.get(0);
-
-    Long totalRides      = row[0] != null ? ((Number) row[0]).longValue()  : 0L;
-    Double totalEarnings = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
-    Double avgFare       = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+    // M3 S2-F12 — Feign to ride-service (rides+payments analytic now lives in ride-postgres).
+    Long totalRides;
+    Double totalEarnings;
+    Double avgFare;
+    var rideClient = rideClientProvider.getIfAvailable();
+    if (rideClient != null) {
+        try {
+            com.team21.uber.contracts.dto.DriverRideSummaryDTO summary =
+                    rideClient.getDriverRideSummary(driverId, null, null);
+            totalRides    = summary.totalRides();
+            totalEarnings = summary.totalEarnings() == null ? 0.0 : summary.totalEarnings();
+            avgFare       = summary.averageFare()   == null ? 0.0 : summary.averageFare();
+        } catch (feign.FeignException.NotFound nf) {
+            totalRides = 0L; totalEarnings = 0.0; avgFare = 0.0;
+        } catch (feign.FeignException fe) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Ride service unavailable");
+        }
+    } else {
+        totalRides = 0L; totalEarnings = 0.0; avgFare = 0.0;
+    }
 
     publish("DASHBOARD_VIEWED", driverId, Map.of());
 
@@ -398,17 +421,28 @@ public class DriverService {
         Driver driver = driverRepository.findById(driverId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-        List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
-        Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+        // M3 S2-F3 — Feign call to ride-service (rides table now in ride-postgres).
+        com.team21.uber.contracts.dto.DriverRideSummaryDTO summary =
+                com.team21.uber.contracts.dto.DriverRideSummaryDTO.empty();
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient != null) {
+            try {
+                String s = startDate == null ? null : startDate.toLocalDate().toString();
+                String e = endDate   == null ? null : endDate.toLocalDate().toString();
+                summary = rideClient.getDriverRideSummary(driverId, s, e);
+            } catch (feign.FeignException.NotFound nf) {
+                summary = com.team21.uber.contracts.dto.DriverRideSummaryDTO.empty();
+            } catch (feign.FeignException fe) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Ride service unavailable");
+            }
+        }
+        Object[] result = new Object[]{
+                summary.totalRides(),
+                summary.totalEarnings() == null ? 0.0 : summary.totalEarnings(),
+                summary.averageFare()   == null ? 0.0 : summary.averageFare()
+        };
 
-        // return new DriverEarningsDTO(
-        //         driver.getId(),
-        //         driver.getName(),
-        //         ((Number) result[0]).longValue(),
-        //         ((Number) result[1]).doubleValue(),
-        //         ((Number) result[2]).doubleValue()
-        // );
-        
          return DriverEarningsDTO.builder()
         .driverId(driver.getId())
         .driverName(driver.getName())
@@ -421,7 +455,17 @@ public class DriverService {
     // ── S2-F4: Update Driver Availability ───────────────────────
 
     public boolean hasActiveRides(Long driverId) {
-        return rideNativeRepository.hasActiveRides(driverId);
+        // M3 S2-F4 — Feign call to ride-service (rides table now in ride-postgres).
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient == null) return false;
+        try {
+            return rideClient.getDriverActiveRideCount(driverId) > 0;
+        } catch (feign.FeignException.NotFound nf) {
+            return false;
+        } catch (feign.FeignException fe) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Ride service unavailable");
+        }
     }
 
     @Transactional
@@ -482,11 +526,32 @@ public class DriverService {
     // ── S2-F7: Rate a Driver ─────────────────────────────────────
 
     public boolean rideExists(Long rideId) {
-        return rideNativeRepository.rideExists(rideId);
+        // M3 S2-F7 — Feign to ride-service GET /api/rides/{id}.
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient == null) return false;
+        try {
+            com.team21.uber.contracts.dto.RideDTO ride = rideClient.getRide(rideId);
+            return ride != null && ride.id() != null;
+        } catch (feign.FeignException.NotFound nf) {
+            return false;
+        } catch (feign.FeignException fe) {
+            return false;
+        }
     }
 
     public boolean isCompletedRideForDriver(Long rideId, Long driverId) {
-        return rideNativeRepository.isCompletedRideForDriver(rideId, driverId);
+        // M3 S2-F7 — Feign to ride-service. Validate ride belongs to this driver AND is COMPLETED.
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient == null) return false;
+        try {
+            com.team21.uber.contracts.dto.RideDTO ride = rideClient.getRide(rideId);
+            if (ride == null) return false;
+            boolean driverMatch = driverId.equals(ride.driverId());
+            boolean completed   = "COMPLETED".equals(ride.status()) || "PAID".equals(ride.status());
+            return driverMatch && completed;
+        } catch (feign.FeignException fe) {
+            return false;
+        }
     }
 
     @Transactional
@@ -506,12 +571,25 @@ public class DriverService {
 
     @Transactional
     public Driver verifyDriverDocument(Long driverId, Long documentId, Long verifiedBy) {
-        // RBAC first — rider trying to verify must get 403 even if doc invalid
-        if (verifiedBy != null && verifiedBy > 0) {
-            String role = driverRepository.getUserRole(verifiedBy);
-            if (role != null && !role.equals("ADMIN")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is not admin");
-            }
+        // M3 S2-F8 — RBAC via Feign to user-service. Verifier identity is from JWT (X-User-Id),
+        // injected by gateway, NOT from request body (closes privilege-escalation surface).
+        if (verifiedBy == null || verifiedBy <= 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "verifier identity missing");
+        }
+        var userClient = userClientProvider.getIfAvailable();
+        if (userClient == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User service unavailable");
+        }
+        com.team21.uber.contracts.dto.UserDTO verifier;
+        try {
+            verifier = userClient.getUser(verifiedBy);
+        } catch (feign.FeignException.NotFound nf) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "verifier user not found");
+        } catch (feign.FeignException fe) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User service unavailable");
+        }
+        if (verifier == null || !"ADMIN".equals(verifier.role())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "verifier is not an admin");
         }
 
         Driver driver = driverRepository.findById(driverId)

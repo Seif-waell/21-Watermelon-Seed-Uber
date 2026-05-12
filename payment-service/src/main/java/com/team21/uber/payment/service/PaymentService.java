@@ -40,16 +40,24 @@ public class PaymentService {
     private final EventPublisher eventPublisher;
     private final CacheInvalidator cacheInvalidator;
 
+    // M3 Feign clients
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
+
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
                           PaymentCouponRepository paymentCouponRepository,
                           EventPublisher eventPublisher,
-                          CacheInvalidator cacheInvalidator) {
+                          CacheInvalidator cacheInvalidator,
+                          org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
+                          org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
         this.eventPublisher = eventPublisher;
         this.cacheInvalidator = cacheInvalidator;
+        this.rideClientProvider = rideClientProvider;
+        this.driverClientProvider = driverClientProvider;
     }
 
     public Payment createPayment(Payment payment) {
@@ -374,11 +382,24 @@ public class PaymentService {
     }
     @Transactional
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
-        String rideStatus = paymentRepository.findRideStatusById(rideId);
-        if (rideStatus == null) {
+        // M3 — one Feign call replaces findRideStatusById + findRideDetailsById + findRideMetadataById.
+        var rideClient = rideClientProvider.getIfAvailable();
+        if (rideClient == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service unavailable");
+        }
+        com.team21.uber.contracts.dto.RideDTO ride;
+        try {
+            ride = rideClient.getRide(rideId);
+        } catch (feign.FeignException.NotFound nf) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId);
+        } catch (feign.FeignException fe) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service unavailable");
+        }
+        if (ride == null || ride.id() == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found with id: " + rideId);
         }
-        if (!rideStatus.equals("COMPLETED")) {
+        String rideStatus = ride.status();
+        if (!"COMPLETED".equals(rideStatus)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Ride is not completed. Current status: " + rideStatus);
         }
@@ -410,23 +431,14 @@ public class PaymentService {
                     "cardLastFour must be exactly 4 digits");
         }
 
-        List<Object[]> rideDetailsRows = paymentRepository.findRideDetailsById(rideId);
-        double amount = 0.0;
-        Long userId = 0L;
-        if (rideDetailsRows != null && !rideDetailsRows.isEmpty()) {
-            Object[] rideDetails = rideDetailsRows.get(0);
-            if (rideDetails != null && rideDetails.length > 0 && rideDetails[0] != null)
-                amount = ((Number) rideDetails[0]).doubleValue();
-            if (rideDetails != null && rideDetails.length > 1 && rideDetails[1] != null)
-                userId = ((Number) rideDetails[1]).longValue();
-        }
+        // M3 — fare + userId + metadata come from the single Feign-fetched RideDTO above.
+        double amount = ride.fare() == null ? 0.0 : ride.fare();
+        Long userId = ride.userId() == null ? 0L : ride.userId();
 
         double surgeFee;
         try {
-            String metadataJson = paymentRepository.findRideMetadataById(rideId);
-            if (metadataJson != null && !metadataJson.isBlank()) {
-                Map<String, Object> metadata = new com.fasterxml.jackson.databind.ObjectMapper()
-                        .readValue(metadataJson, new com.fasterxml.jackson.core.type.TypeReference<>() {});
+            Map<String, Object> metadata = ride.metadata();
+            if (metadata != null) {
                 Object multiplierObj = metadata.get("surgeMultiplier");
                 if (multiplierObj != null) {
                     double surgeMultiplier = Double.parseDouble(multiplierObj.toString());
