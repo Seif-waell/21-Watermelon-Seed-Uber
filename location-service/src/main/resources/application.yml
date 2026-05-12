@@ -16,6 +16,20 @@ spring:
   mongodb:
     uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/ubermongo}
 
+  rabbitmq:
+    host: rabbitmq
+    port: 5672
+    username: guest
+    password: guest
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
+
   data:
     mongodb:
       uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/ubermongo}
