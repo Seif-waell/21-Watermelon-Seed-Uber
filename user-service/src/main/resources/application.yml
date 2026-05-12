@@ -60,8 +60,34 @@ spring:
   mongodb:
     uri: ${SPRING_DATA_MONGODB_URI:mongodb://localhost:27017/auth_events}
 
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    listener:
+      simple:
+        acknowledge-mode: auto
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          initial-interval: 1000
+          max-attempts: 3
+
 server:
   port: 8080
+
+feign:
+  user-service:
+    url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
+  driver-service:
+    url: ${FEIGN_DRIVER_SERVICE_URL:http://localhost:8082}
+  ride-service:
+    url: ${FEIGN_RIDE_SERVICE_URL:http://localhost:8083}
+  location-service:
+    url: ${FEIGN_LOCATION_SERVICE_URL:http://localhost:8084}
+  payment-service:
+    url: ${FEIGN_PAYMENT_SERVICE_URL:http://localhost:8085}
 
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF}
