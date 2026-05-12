@@ -55,6 +55,7 @@ public class DriverService {
     private final ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
     private final ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
     private final ObjectProvider<com.team21.uber.driver.events.DriverRabbitPublisher> rabbitPublisherProvider;
+    private final ObjectProvider<com.team21.uber.contracts.lock.RedisLockService> redisLockProvider;
 
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
@@ -64,7 +65,8 @@ public class DriverService {
                          ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher,
                          ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
                          ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider,
-                         ObjectProvider<com.team21.uber.driver.events.DriverRabbitPublisher> rabbitPublisherProvider) {
+                         ObjectProvider<com.team21.uber.driver.events.DriverRabbitPublisher> rabbitPublisherProvider,
+                         ObjectProvider<com.team21.uber.contracts.lock.RedisLockService> redisLockProvider) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
@@ -75,6 +77,7 @@ public class DriverService {
         this.rideClientProvider = rideClientProvider;
         this.userClientProvider = userClientProvider;
         this.rabbitPublisherProvider = rabbitPublisherProvider;
+        this.redisLockProvider = redisLockProvider;
     }
 
     public void publish(String action, Long driverId, Map<String, Object> extra) {
@@ -473,21 +476,39 @@ public class DriverService {
 
     @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
-        DriverStatus oldStatus = driver.getStatus();
-        driver.setStatus(request.getStatus());
-        Driver saved = driverRepository.save(driver);
-        publish("AVAILABILITY_UPDATED", saved.getId(),
-                Map.of("status", String.valueOf(saved.getStatus())));
-
-        // M3 S2-F4 — publish driver.status-changed AFTER commit.
-        var publisher = rabbitPublisherProvider.getIfAvailable();
-        if (publisher != null) {
-            publisher.publishStatusChanged(new com.team21.uber.contracts.events.DriverStatusChangedEvent(
-                    saved.getId(),
-                    oldStatus == null ? null : oldStatus.name(),
-                    saved.getStatus() == null ? null : saved.getStatus().name()));
+        // M3 §15 Bonus C — Redis lock for the OFFLINE transition only.
+        // Closes the race vs concurrent ride.placed consumer that flips to BUSY.
+        String lockKey = "driver::lock::" + driver.getId();
+        var lockService = redisLockProvider.getIfAvailable();
+        String lockToken = null;
+        if (lockService != null && request.getStatus() == DriverStatus.OFFLINE) {
+            lockToken = lockService.tryAcquire(lockKey, java.time.Duration.ofSeconds(10));
+            if (lockToken == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Driver is being modified by another request");
+            }
         }
-        return saved;
+        try {
+            DriverStatus oldStatus = driver.getStatus();
+            driver.setStatus(request.getStatus());
+            Driver saved = driverRepository.save(driver);
+            publish("AVAILABILITY_UPDATED", saved.getId(),
+                    Map.of("status", String.valueOf(saved.getStatus())));
+
+            // M3 S2-F4 — publish driver.status-changed AFTER commit.
+            var publisher = rabbitPublisherProvider.getIfAvailable();
+            if (publisher != null) {
+                publisher.publishStatusChanged(new com.team21.uber.contracts.events.DriverStatusChangedEvent(
+                        saved.getId(),
+                        oldStatus == null ? null : oldStatus.name(),
+                        saved.getStatus() == null ? null : saved.getStatus().name()));
+            }
+            return saved;
+        } finally {
+            if (lockToken != null && lockService != null) {
+                lockService.release(lockKey, lockToken);
+            }
+        }
     }
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────

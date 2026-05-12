@@ -49,6 +49,7 @@ public class RideService {
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.ride.events.RideRabbitPublisher> rabbitPublisherProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.lock.RedisLockService> redisLockProvider;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -61,7 +62,8 @@ public class RideService {
                        org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider,
                        org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider,
                        org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider,
-                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.ride.events.RideRabbitPublisher> rabbitPublisherProvider) {
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.ride.events.RideRabbitPublisher> rabbitPublisherProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.lock.RedisLockService> redisLockProvider) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
@@ -71,6 +73,7 @@ public class RideService {
         this.userClientProvider = userClientProvider;
         this.driverClientProvider = driverClientProvider;
         this.rabbitPublisherProvider = rabbitPublisherProvider;
+        this.redisLockProvider = redisLockProvider;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -131,6 +134,7 @@ public class RideService {
 
     // S3-F2 — M3: Feign call to driver-service for availability. NO direct driver UPDATE —
     // driver flip to BUSY happens via ride.placed event consumed by driver-service (Phase 5).
+    // Bonus C: Redis SETNX lock closes the "two riders racing for same driver" window.
     @Transactional
     public Ride assignDriver(Long rideId, Long driverId) {
         Ride ride = rideRepository.findById(rideId)
@@ -139,36 +143,53 @@ public class RideService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
         }
 
-        var driverClient = driverClientProvider.getIfAvailable();
-        if (driverClient == null) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
+        // M3 §15 Bonus C — acquire driver lock before the read-check-publish sequence.
+        String lockKey = "driver::lock::" + driverId;
+        var lockService = redisLockProvider.getIfAvailable();
+        String lockToken = null;
+        if (lockService != null) {
+            lockToken = lockService.tryAcquire(lockKey, java.time.Duration.ofSeconds(10));
+            if (lockToken == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Driver is being assigned by another rider — try again");
+            }
         }
-        String driverStatus;
         try {
-            driverStatus = driverClient.getDriverAvailability(driverId).status();
-        } catch (feign.FeignException.NotFound nf) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
-        } catch (feign.FeignException fe) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
-        }
-        if (driverStatus == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
-        }
-        if (!"AVAILABLE".equals(driverStatus)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
-        }
-        ride.setDriverId(driverId);
-        ride.setStatus(RideStatus.ACCEPTED);
-        Ride saved = rideRepository.save(ride);
+            var driverClient = driverClientProvider.getIfAvailable();
+            if (driverClient == null) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
+            }
+            String driverStatus;
+            try {
+                driverStatus = driverClient.getDriverAvailability(driverId).status();
+            } catch (feign.FeignException.NotFound nf) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+            } catch (feign.FeignException fe) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Driver service unavailable");
+            }
+            if (driverStatus == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+            }
+            if (!"AVAILABLE".equals(driverStatus)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not AVAILABLE");
+            }
+            ride.setDriverId(driverId);
+            ride.setStatus(RideStatus.ACCEPTED);
+            Ride saved = rideRepository.save(ride);
 
-        // M3 §3 — publish ride.placed AFTER commit; driver-service consumer flips driver to BUSY.
-        var publisher = rabbitPublisherProvider.getIfAvailable();
-        if (publisher != null) {
-            publisher.publishRidePlaced(new com.team21.uber.contracts.events.RidePlacedEvent(
-                    saved.getId(), saved.getUserId(), saved.getDriverId()));
-        }
+            // M3 §3 — publish ride.placed AFTER commit; driver-service consumer flips driver to BUSY.
+            var publisher = rabbitPublisherProvider.getIfAvailable();
+            if (publisher != null) {
+                publisher.publishRidePlaced(new com.team21.uber.contracts.events.RidePlacedEvent(
+                        saved.getId(), saved.getUserId(), saved.getDriverId()));
+            }
 
-        return saved;
+            return saved;
+        } finally {
+            if (lockToken != null && lockService != null) {
+                lockService.release(lockKey, lockToken);
+            }
+        }
     }
 
     // S3-F3
