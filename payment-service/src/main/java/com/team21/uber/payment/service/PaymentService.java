@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -539,5 +540,15 @@ public class PaymentService {
                     .status(ex.getStatusCode())
                     .body(Map.of("message", ex.getReason()));
         }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+// NEW ENDPOINT — GET /api/payments/user/{userId}/total?startDate=&endDate=
+// Called by user-service (S1-F6). Returns BigDecimal (0.0 if no payments).
+// ══════════════════════════════════════════════════════════════════════════════
+    public BigDecimal getUserPaymentTotal(Long userId, LocalDateTime start, LocalDateTime end) {
+        Double total = paymentRepository.sumAmountByUserAndStatusAndDateRange(
+                userId, PaymentStatus.COMPLETED, start, end);
+        return total == null ? BigDecimal.ZERO : BigDecimal.valueOf(total);
     }
 }
