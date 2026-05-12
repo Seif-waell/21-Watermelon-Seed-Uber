@@ -26,6 +26,8 @@ public class Location {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+
+    // IT SHOULD BE LONG NOT DRIVER (TYPE)##################################################################################################################################################################################################################
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "driver_id", nullable = false)
     private Driver driver;
