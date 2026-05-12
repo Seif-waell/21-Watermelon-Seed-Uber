@@ -48,6 +48,7 @@ public class RideService {
     // M3 Feign clients
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.ride.events.RideRabbitPublisher> rabbitPublisherProvider;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -59,7 +60,8 @@ public class RideService {
                        org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider,
                        org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider,
                        org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider,
-                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider) {
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.ride.events.RideRabbitPublisher> rabbitPublisherProvider) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
@@ -68,6 +70,7 @@ public class RideService {
         this.neo4jDriverProvider = neo4jDriverProvider;
         this.userClientProvider = userClientProvider;
         this.driverClientProvider = driverClientProvider;
+        this.rabbitPublisherProvider = rabbitPublisherProvider;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -158,8 +161,12 @@ public class RideService {
         ride.setStatus(RideStatus.ACCEPTED);
         Ride saved = rideRepository.save(ride);
 
-        // TODO Phase 5 — publish ride.placed event; driver-service consumer flips driver to BUSY.
-        // For now (Phase 3), driver remains AVAILABLE in driver-postgres until event wiring lands.
+        // M3 §3 — publish ride.placed AFTER commit; driver-service consumer flips driver to BUSY.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishRidePlaced(new com.team21.uber.contracts.events.RidePlacedEvent(
+                    saved.getId(), saved.getUserId(), saved.getDriverId()));
+        }
 
         return saved;
     }
@@ -191,7 +198,9 @@ public class RideService {
                 surgeMultiplier);
     }
 
-    // S3-F4
+    // S3-F4 — M3: status flips to COMPLETED, publish ride.completed (saga trigger).
+    // Removed direct UPDATE of drivers (cross-service) and direct INSERT of payments
+    // (cross-service); driver-service + payment-service handle these via the published event.
     @Transactional
     public Ride completeRide(Long id) {
         Ride ride = rideRepository.findById(id)
@@ -209,10 +218,16 @@ public class RideService {
             ride.setFare(Math.round(15.0 * distance * 100.0) / 100.0);
         }
         Ride saved = rideRepository.save(ride);
-        if (saved.getDriverId() != null) {
-            rideRepository.setDriverAvailable(saved.getDriverId());
+
+        // M3 §8 saga: publish ride.completed AFTER commit.
+        //  - driver-service consumer flips driver back to AVAILABLE (was BUSY since ride.placed)
+        //  - payment-service consumer creates payment row + publishes payment.initiated
+        //  - user-service + location-service audit-only consumers
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishRideCompleted(new com.team21.uber.contracts.events.RideCompletedEvent(
+                    saved.getId(), saved.getUserId(), saved.getDriverId(), saved.getFare()));
         }
-        rideRepository.createPendingPayment(saved.getId(), saved.getUserId(), saved.getFare());
         return saved;
     }
 
@@ -246,7 +261,7 @@ public class RideService {
                 .build();
     }
 
-    // S3-F7
+    // S3-F7 — M3: publish ride.cancelled; consumers reverse state (driver→AVAILABLE, etc.).
     @Transactional
     public void cancelRide(Long id) {
         Ride ride = rideRepository.findById(id)
@@ -256,10 +271,14 @@ public class RideService {
                     "Only REQUESTED or ACCEPTED rides can be cancelled");
         }
         ride.setStatus(RideStatus.CANCELLED);
-        if (ride.getDriverId() != null) {
-            rideRepository.updateDriverStatus(ride.getDriverId(), "AVAILABLE");
-        }
         rideRepository.save(ride);
+
+        // M3 §3 — publish ride.cancelled AFTER commit; driver-service flips driver to AVAILABLE.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishRideCancelled(new com.team21.uber.contracts.events.RideCancelledEvent(
+                    ride.getId(), ride.getUserId(), ride.getDriverId(), "user_cancelled"));
+        }
     }
 
     // S3-F8

@@ -3,13 +3,22 @@ package com.team21.uber.driver.repository;
 import com.team21.uber.driver.model.Driver;
 import com.team21.uber.driver.model.DriverStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.time.LocalDateTime;
 
 public interface DriverRepository extends JpaRepository<Driver, Long> {
+
+    // M3 S2-F7 — atomic UPDATE; row-level lock serializes concurrent rates of same driver.
+    @Modifying
+    @Transactional
+    @Query("UPDATE Driver d SET d.rating = (d.rating * d.totalRatings + :newRating) / (d.totalRatings + 1), " +
+           "d.totalRatings = d.totalRatings + 1 WHERE d.id = :driverId")
+    int applyRating(@Param("driverId") Long driverId, @Param("newRating") Double newRating);
 
     // S2-F1: Search by status + rating range
     List<Driver> findByStatusAndRatingBetweenOrderByRatingDesc(

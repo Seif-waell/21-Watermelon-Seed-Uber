@@ -43,6 +43,7 @@ public class PaymentService {
     // M3 Feign clients
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.payment.events.PaymentRabbitPublisher> rabbitPublisherProvider;
 
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
@@ -50,7 +51,8 @@ public class PaymentService {
                           EventPublisher eventPublisher,
                           CacheInvalidator cacheInvalidator,
                           org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
-                          org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider) {
+                          org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.DriverServiceClient> driverClientProvider,
+                          org.springframework.beans.factory.ObjectProvider<com.team21.uber.payment.events.PaymentRabbitPublisher> rabbitPublisherProvider) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
@@ -58,6 +60,7 @@ public class PaymentService {
         this.cacheInvalidator = cacheInvalidator;
         this.rideClientProvider = rideClientProvider;
         this.driverClientProvider = driverClientProvider;
+        this.rabbitPublisherProvider = rabbitPublisherProvider;
     }
 
     public Payment createPayment(Payment payment) {
@@ -153,6 +156,13 @@ public class PaymentService {
         payload.put("refundReason", reason);
         eventPublisher.notifyObservers("REFUNDED", payload);
         invalidatePaymentCaches(id);
+
+        // M3 §3 publish payment.refunded AFTER commit.
+        var rabbit = rabbitPublisherProvider.getIfAvailable();
+        if (rabbit != null) {
+            rabbit.publishRefunded(new com.team21.uber.contracts.events.PaymentRefundedEvent(
+                    saved.getId(), saved.getRideId(), saved.getAmount()));
+        }
         return saved;
     }
 
@@ -490,6 +500,13 @@ public class PaymentService {
         payload.put("amount", saved.getAmount());
         eventPublisher.notifyObservers("COMPLETED", payload);
         invalidatePaymentCaches(saved.getId());
+
+        // M3 §8 — publish payment.completed AFTER commit (saga: ride.status → PAID).
+        var rabbit = rabbitPublisherProvider.getIfAvailable();
+        if (rabbit != null) {
+            rabbit.publishCompleted(new com.team21.uber.contracts.events.PaymentCompletedEvent(
+                    saved.getId(), saved.getRideId(), saved.getAmount()));
+        }
 
         return new PaymentDetailsDTO(
                 saved.getId(),

@@ -54,6 +54,7 @@ public class DriverService {
     // M3 Feign clients
     private final ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
     private final ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider;
+    private final ObjectProvider<com.team21.uber.driver.events.DriverRabbitPublisher> rabbitPublisherProvider;
 
     public DriverService(DriverRepository driverRepository,
                          RideNativeRepository rideNativeRepository,
@@ -62,7 +63,8 @@ public class DriverService {
                         ElasticsearchOperations elasticsearchOperations,
                          ElasticsearchHitAdapter elasticsearchHitAdapter, EventPublisher eventPublisher,
                          ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
-                         ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider) {
+                         ObjectProvider<com.team21.uber.contracts.client.UserServiceClient> userClientProvider,
+                         ObjectProvider<com.team21.uber.driver.events.DriverRabbitPublisher> rabbitPublisherProvider) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
@@ -72,6 +74,7 @@ public class DriverService {
         this.eventPublisher = eventPublisher;
         this.rideClientProvider = rideClientProvider;
         this.userClientProvider = userClientProvider;
+        this.rabbitPublisherProvider = rabbitPublisherProvider;
     }
 
     public void publish(String action, Long driverId, Map<String, Object> extra) {
@@ -470,10 +473,20 @@ public class DriverService {
 
     @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
+        DriverStatus oldStatus = driver.getStatus();
         driver.setStatus(request.getStatus());
         Driver saved = driverRepository.save(driver);
         publish("AVAILABILITY_UPDATED", saved.getId(),
                 Map.of("status", String.valueOf(saved.getStatus())));
+
+        // M3 S2-F4 — publish driver.status-changed AFTER commit.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishStatusChanged(new com.team21.uber.contracts.events.DriverStatusChangedEvent(
+                    saved.getId(),
+                    oldStatus == null ? null : oldStatus.name(),
+                    saved.getStatus() == null ? null : saved.getStatus().name()));
+        }
         return saved;
     }
 
@@ -556,14 +569,19 @@ public class DriverService {
 
     @Transactional
     public Driver rateDriver(Driver driver, DriverRatingRequest request) {
-        double currentRating = driver.getRating() == null ? 0.0 : driver.getRating();
-        int currentTotalRatings = driver.getTotalRatings() == null ? 0 : driver.getTotalRatings();
-        double newAverage = ((currentRating * currentTotalRatings) + request.getRating())
-                / (currentTotalRatings + 1);
-        driver.setRating(newAverage);
-        driver.setTotalRatings(currentTotalRatings + 1);
-        Driver saved = driverRepository.save(driver);
+        // M3 S2-F7 — atomic UPDATE prevents read-modify-write lost updates under concurrency.
+        driverRepository.applyRating(driver.getId(), request.getRating().doubleValue());
+        Driver saved = driverRepository.findById(driver.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
         publish("RATING_RECORDED", saved.getId(), Map.of());
+
+        // M3 §3 publish driver.rated AFTER commit.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            // userId not directly known here — use 0L as sentinel; downstream consumers don't depend on it.
+            publisher.publishRated(new com.team21.uber.contracts.events.DriverRatedEvent(
+                    saved.getId(), request.getRideId(), request.getRating().doubleValue(), 0L));
+        }
         return saved;
     }
 
@@ -614,6 +632,12 @@ public class DriverService {
         driverDocumentRepository.save(document);
         publish("DOCUMENT_VERIFIED", driverId, Map.of("documentId", String.valueOf(documentId)));
 
+        // M3 §3 publish driver.document.verified AFTER commit.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishDocumentVerified(new com.team21.uber.contracts.events.DriverDocumentVerifiedEvent(
+                    driverId, documentId, verifiedBy));
+        }
         return driver;
     }
     // ── S2-F9: Drivers with Expired Documents ────────────────────

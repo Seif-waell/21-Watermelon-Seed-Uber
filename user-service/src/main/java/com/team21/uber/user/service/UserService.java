@@ -952,19 +952,22 @@ public class UserService {
     // M3 Feign clients (lazy via ObjectProvider so tests/dev without ride/payment up don't break startup)
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider;
     private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.PaymentServiceClient> paymentClientProvider;
+    private final org.springframework.beans.factory.ObjectProvider<com.team21.uber.user.events.UserRabbitPublisher> rabbitPublisherProvider;
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
                        EventPublisher eventPublisher,
                        org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.RideServiceClient> rideClientProvider,
-                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.PaymentServiceClient> paymentClientProvider) {
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.contracts.client.PaymentServiceClient> paymentClientProvider,
+                       org.springframework.beans.factory.ObjectProvider<com.team21.uber.user.events.UserRabbitPublisher> rabbitPublisherProvider) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
         this.rideClientProvider = rideClientProvider;
         this.paymentClientProvider = paymentClientProvider;
+        this.rabbitPublisherProvider = rabbitPublisherProvider;
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -986,6 +989,7 @@ public class UserService {
 
     // ── Create User ───────────────────────────────────────────────────────────
 
+    @Transactional
     public User createUser(User user) {
         if (userRepository.existsByEmail(user.getEmail())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email already exists");
@@ -993,7 +997,16 @@ public class UserService {
         if (userRepository.existsByPhone(user.getPhone())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Phone already exists");
         }
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+
+        // M3 §3 — publish user.registered AFTER commit.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishUserRegistered(new com.team21.uber.contracts.events.UserRegisteredEvent(
+                    saved.getId(), saved.getEmail(),
+                    saved.getRole() == null ? null : saved.getRole().name()));
+        }
+        return saved;
     }
 
     // ── Get User By ID ────────────────────────────────────────────────────────
@@ -1060,6 +1073,12 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
         invalidateUserCaches(id);
+
+        // M3 §3 S1-F4 — publish user.deactivated AFTER commit.
+        var publisher = rabbitPublisherProvider.getIfAvailable();
+        if (publisher != null) {
+            publisher.publishUserDeactivated(new com.team21.uber.contracts.events.UserDeactivatedEvent(id));
+        }
         return saved;
     }
 
