@@ -1,0 +1,181 @@
+# M3 §1 — five service-owned PostgreSQL StatefulSets.
+# Each gets its own PV/PVC via volumeClaimTemplates, own headless Service for stable DNS.
+
+# ─────────── user-postgres ──────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata: { name: user-postgres, namespace: uber-m3 }
+spec:
+  clusterIP: None
+  ports: [{ port: 5432, targetPort: 5432 }]
+  selector: { app: user-postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: user-postgres, namespace: uber-m3 }
+spec:
+  serviceName: user-postgres
+  replicas: 1
+  selector: { matchLabels: { app: user-postgres } }
+  template:
+    metadata: { labels: { app: user-postgres } }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        ports: [{ containerPort: 5432 }]
+        env:
+        - { name: POSTGRES_DB, value: "uberdb-users" }
+        - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_USER } } }
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_PASSWORD } } }
+        volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }
+  volumeClaimTemplates:
+  - metadata: { name: data }
+    spec:
+      accessModes: [ ReadWriteOnce ]
+      resources: { requests: { storage: 1Gi } }
+
+# ─────────── driver-postgres ────────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: driver-postgres, namespace: uber-m3 }
+spec:
+  clusterIP: None
+  ports: [{ port: 5432, targetPort: 5432 }]
+  selector: { app: driver-postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: driver-postgres, namespace: uber-m3 }
+spec:
+  serviceName: driver-postgres
+  replicas: 1
+  selector: { matchLabels: { app: driver-postgres } }
+  template:
+    metadata: { labels: { app: driver-postgres } }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        ports: [{ containerPort: 5432 }]
+        env:
+        - { name: POSTGRES_DB, value: "uberdb-drivers" }
+        - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_USER } } }
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_PASSWORD } } }
+        volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }
+  volumeClaimTemplates:
+  - metadata: { name: data }
+    spec:
+      accessModes: [ ReadWriteOnce ]
+      resources: { requests: { storage: 1Gi } }
+
+# ─────────── ride-postgres ──────────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ride-postgres, namespace: uber-m3 }
+spec:
+  clusterIP: None
+  ports: [{ port: 5432, targetPort: 5432 }]
+  selector: { app: ride-postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: ride-postgres, namespace: uber-m3 }
+spec:
+  serviceName: ride-postgres
+  replicas: 1
+  selector: { matchLabels: { app: ride-postgres } }
+  template:
+    metadata: { labels: { app: ride-postgres } }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        ports: [{ containerPort: 5432 }]
+        env:
+        - { name: POSTGRES_DB, value: "uberdb-rides" }
+        - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_USER } } }
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_PASSWORD } } }
+        volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }
+  volumeClaimTemplates:
+  - metadata: { name: data }
+    spec:
+      accessModes: [ ReadWriteOnce ]
+      resources: { requests: { storage: 1Gi } }
+
+# ─────────── location-postgres ──────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: location-postgres, namespace: uber-m3 }
+spec:
+  clusterIP: None
+  ports: [{ port: 5432, targetPort: 5432 }]
+  selector: { app: location-postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: location-postgres, namespace: uber-m3 }
+spec:
+  serviceName: location-postgres
+  replicas: 1
+  selector: { matchLabels: { app: location-postgres } }
+  template:
+    metadata: { labels: { app: location-postgres } }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        ports: [{ containerPort: 5432 }]
+        env:
+        - { name: POSTGRES_DB, value: "uberdb-locations" }
+        - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_USER } } }
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_PASSWORD } } }
+        volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }
+  volumeClaimTemplates:
+  - metadata: { name: data }
+    spec:
+      accessModes: [ ReadWriteOnce ]
+      resources: { requests: { storage: 1Gi } }
+
+# ─────────── payment-postgres ───────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: payment-postgres, namespace: uber-m3 }
+spec:
+  clusterIP: None
+  ports: [{ port: 5432, targetPort: 5432 }]
+  selector: { app: payment-postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: payment-postgres, namespace: uber-m3 }
+spec:
+  serviceName: payment-postgres
+  replicas: 1
+  selector: { matchLabels: { app: payment-postgres } }
+  template:
+    metadata: { labels: { app: payment-postgres } }
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:17
+        ports: [{ containerPort: 5432 }]
+        env:
+        - { name: POSTGRES_DB, value: "uberdb-payments" }
+        - { name: POSTGRES_USER,     valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_USER } } }
+        - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: uber-secrets, key: POSTGRES_PASSWORD } } }
+        volumeMounts: [{ name: data, mountPath: /var/lib/postgresql/data }]
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }
+  volumeClaimTemplates:
+  - metadata: { name: data }
+    spec:
+      accessModes: [ ReadWriteOnce ]
+      resources: { requests: { storage: 1Gi } }

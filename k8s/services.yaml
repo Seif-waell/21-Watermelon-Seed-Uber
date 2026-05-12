@@ -1,0 +1,152 @@
+# M3 §10 — 5 backend service Deployments + ClusterIP Services.
+# api-gateway is the ONLY externally-exposed entry (see gateway.yaml).
+# All service containers expose internal port 8080; ClusterIP Services route inbound traffic.
+
+# ─────────── user-service ───────────────────────────────────────────────
+apiVersion: v1
+kind: Service
+metadata: { name: user-service, namespace: uber-m3 }
+spec:
+  ports: [{ port: 8080, targetPort: 8080 }]
+  selector: { app: user-service }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: user-service, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: user-service } }
+  template:
+    metadata: { labels: { app: user-service } }
+    spec:
+      containers:
+      - name: app
+        image: uber/user-service:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        env:
+        - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://user-postgres:5432/uberdb-users" }
+        resources: { requests: { memory: "384Mi", cpu: "100m" }, limits: { memory: "768Mi" } }
+
+# ─────────── driver-service ─────────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: driver-service, namespace: uber-m3 }
+spec:
+  ports: [{ port: 8080, targetPort: 8080 }]
+  selector: { app: driver-service }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: driver-service, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: driver-service } }
+  template:
+    metadata: { labels: { app: driver-service } }
+    spec:
+      containers:
+      - name: app
+        image: uber/driver-service:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        env:
+        - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://driver-postgres:5432/uberdb-drivers" }
+        resources: { requests: { memory: "384Mi", cpu: "100m" }, limits: { memory: "768Mi" } }
+
+# ─────────── ride-service ───────────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: ride-service, namespace: uber-m3 }
+spec:
+  ports: [{ port: 8080, targetPort: 8080 }]
+  selector: { app: ride-service }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: ride-service, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: ride-service } }
+  template:
+    metadata: { labels: { app: ride-service } }
+    spec:
+      containers:
+      - name: app
+        image: uber/ride-service:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        env:
+        - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://ride-postgres:5432/uberdb-rides" }
+        resources: { requests: { memory: "384Mi", cpu: "100m" }, limits: { memory: "768Mi" } }
+
+# ─────────── location-service ───────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: location-service, namespace: uber-m3 }
+spec:
+  ports: [{ port: 8080, targetPort: 8080 }]
+  selector: { app: location-service }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: location-service, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: location-service } }
+  template:
+    metadata: { labels: { app: location-service } }
+    spec:
+      containers:
+      - name: app
+        image: uber/location-service:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        env:
+        - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://location-postgres:5432/uberdb-locations" }
+        resources: { requests: { memory: "384Mi", cpu: "100m" }, limits: { memory: "768Mi" } }
+
+# ─────────── payment-service ────────────────────────────────────────────
+---
+apiVersion: v1
+kind: Service
+metadata: { name: payment-service, namespace: uber-m3 }
+spec:
+  ports: [{ port: 8080, targetPort: 8080 }]
+  selector: { app: payment-service }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: payment-service, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: payment-service } }
+  template:
+    metadata: { labels: { app: payment-service } }
+    spec:
+      containers:
+      - name: app
+        image: uber/payment-service:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        env:
+        - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://payment-postgres:5432/uberdb-payments" }
+        resources: { requests: { memory: "384Mi", cpu: "100m" }, limits: { memory: "768Mi" } }

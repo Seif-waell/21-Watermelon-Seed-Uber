@@ -1,0 +1,30 @@
+# M3 §9 — api-gateway is the SINGLE external entry point.
+# NodePort 30080 maps to gateway port 8080. Backend services are ClusterIP-only.
+
+apiVersion: v1
+kind: Service
+metadata: { name: api-gateway, namespace: uber-m3 }
+spec:
+  type: NodePort
+  ports:
+  - { port: 8080, targetPort: 8080, nodePort: 30080 }
+  selector: { app: api-gateway }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: api-gateway, namespace: uber-m3 }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: api-gateway } }
+  template:
+    metadata: { labels: { app: api-gateway } }
+    spec:
+      containers:
+      - name: app
+        image: uber/api-gateway:latest
+        imagePullPolicy: IfNotPresent
+        ports: [{ containerPort: 8080 }]
+        envFrom:
+        - configMapRef: { name: uber-config }
+        - secretRef:    { name: uber-secrets }
+        resources: { requests: { memory: "256Mi", cpu: "100m" }, limits: { memory: "512Mi" } }

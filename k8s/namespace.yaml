@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: uber-m3
+  labels:
+    project: uber-rideshare
+    milestone: m3
