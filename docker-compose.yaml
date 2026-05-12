@@ -84,7 +84,7 @@ services:
       start_period: 30s
 
   cassandra:
-    image: cassandra:latest
+    image: cassandra:4.1
     container_name: uber-cassandra
     ports:
       - "9042:9042"
