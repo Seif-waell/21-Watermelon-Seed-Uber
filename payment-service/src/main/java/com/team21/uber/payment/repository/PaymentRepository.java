@@ -27,6 +27,24 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
                                          @Param("start") LocalDateTime start,
                                          @Param("end") LocalDateTime end);
 
+    // M3 §3 S1-F6 — per-user total of COMPLETED payments in date range.
+    @Query("SELECT COALESCE(SUM(p.amount), 0) FROM Payment p " +
+            "WHERE p.userId = :userId AND p.status = com.team21.uber.payment.model.PaymentStatus.COMPLETED " +
+            "AND p.createdAt BETWEEN :start AND :end")
+    Double sumUserAmountInRange(@Param("userId") Long userId,
+                                @Param("start") LocalDateTime start,
+                                @Param("end") LocalDateTime end);
+
+    // M3 Bonus B — batch endpoint: per-user totals for many userIds in one call.
+    @Query("SELECT p.userId, COALESCE(SUM(p.amount), 0) FROM Payment p " +
+            "WHERE p.userId IN :userIds " +
+            "AND p.status = com.team21.uber.payment.model.PaymentStatus.COMPLETED " +
+            "AND p.createdAt BETWEEN :start AND :end " +
+            "GROUP BY p.userId")
+    List<Object[]> sumPerUserInRange(@Param("userIds") List<Long> userIds,
+                                     @Param("start") LocalDateTime start,
+                                     @Param("end") LocalDateTime end);
+
     @Query("SELECT COUNT(p) FROM Payment p " +
             "WHERE p.status = :status AND p.createdAt BETWEEN :start AND :end")
     Long countByStatusAndDateRange(@Param("status") PaymentStatus status,

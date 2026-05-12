@@ -45,6 +45,15 @@ public class DriverController {
         return ResponseEntity.ok(driverService.getDriverByIdOrThrow(id));
     }
 
+    // M3 §4 — Feign endpoint called by ride-service S3-F2 (assign-driver pre-check).
+    @GetMapping("/{id}/availability")
+    public ResponseEntity<com.team21.uber.contracts.dto.DriverAvailabilityDTO> getDriverAvailability(
+            @PathVariable Long id) {
+        Driver d = driverService.getDriverByIdOrThrow(id);
+        String statusStr = d.getStatus() == null ? "OFFLINE" : d.getStatus().name();
+        return ResponseEntity.ok(new com.team21.uber.contracts.dto.DriverAvailabilityDTO(statusStr));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<Driver> updateDriver(@PathVariable Long id, @RequestBody Driver driver) {
         return ResponseEntity.ok(driverService.updateDriver(id, driver));
