@@ -2,6 +2,7 @@ package com.team21.uber.payment.service;
 
 import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.cache.CacheInvalidator;
+import com.team21.uber.payment.feign.UserServiceClient;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentCoupon;
 import com.team21.uber.payment.dto.AppliedCouponDTO;
@@ -12,6 +13,7 @@ import com.team21.uber.payment.events.EventPublisher;
 import com.team21.uber.payment.repository.CouponRepository;
 import com.team21.uber.payment.repository.PaymentCouponRepository;
 import com.team21.uber.payment.repository.PaymentRepository;
+import feign.FeignException;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +25,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -39,17 +42,19 @@ public class PaymentService {
     private final PaymentCouponRepository paymentCouponRepository;
     private final EventPublisher eventPublisher;
     private final CacheInvalidator cacheInvalidator;
+    private final UserServiceClient userServiceClient;
 
     public PaymentService(PaymentRepository paymentRepository,
                           CouponRepository couponRepository,
                           PaymentCouponRepository paymentCouponRepository,
                           EventPublisher eventPublisher,
-                          CacheInvalidator cacheInvalidator) {
+                          CacheInvalidator cacheInvalidator,UserServiceClient userServiceClient) {
         this.paymentRepository = paymentRepository;
         this.couponRepository = couponRepository;
         this.paymentCouponRepository = paymentCouponRepository;
         this.eventPublisher = eventPublisher;
         this.cacheInvalidator = cacheInvalidator;
+        this.userServiceClient=userServiceClient;
     }
 
     public Payment createPayment(Payment payment) {
@@ -148,25 +153,58 @@ public class PaymentService {
         return saved;
     }
 
+    // S5-F3  — REPLACED getUserPaymentSummary()
     @Cacheable(value = "S5-F3", key = "#userId")
     public UserPaymentSummaryDTO getUserPaymentSummary(Long userId) {
-        if (paymentRepository.countUsersById(userId) == 0) {
+        // ── Feign: verify user exists ────────────────────────────────────────────
+        try {
+            userServiceClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         }
+
+        // ── Build breakdown from local payments table ────────────────────────────
         List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
+
+        if (rows.isEmpty()) {
+            // User exists but has no COMPLETED payments — return empty summary (200)
+            return new UserPaymentSummaryDTO(userId, 0, 0.0, new LinkedHashMap<>());
+        }
+
         Map<String, Double> methodBreakdown = new LinkedHashMap<>();
         int totalPayment = 0;
         double totalAmount = 0.0;
+
         for (Object[] row : rows) {
             String method = (String) row[0];
-            long count = ((Number) row[1]).longValue();
-            double sum = ((Number) row[2]).doubleValue();
+            long count    = ((Number) row[1]).longValue();
+            double sum    = ((Number) row[2]).doubleValue();
             methodBreakdown.put(method, sum);
             totalPayment += count;
-            totalAmount += sum;
+            totalAmount  += sum;
         }
+
         return new UserPaymentSummaryDTO(userId, totalPayment, totalAmount, methodBreakdown);
     }
+//    @Cacheable(value = "S5-F3", key = "#userId")
+//    public UserPaymentSummaryDTO getUserPaymentSummary(Long userId) {
+//        if (paymentRepository.countUsersById(userId) == 0) {
+//            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+//        }
+//        List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
+//        Map<String, Double> methodBreakdown = new LinkedHashMap<>();
+//        int totalPayment = 0;
+//        double totalAmount = 0.0;
+//        for (Object[] row : rows) {
+//            String method = (String) row[0];
+//            long count = ((Number) row[1]).longValue();
+//            double sum = ((Number) row[2]).doubleValue();
+//            methodBreakdown.put(method, sum);
+//            totalPayment += count;
+//            totalAmount += sum;
+//        }
+//        return new UserPaymentSummaryDTO(userId, totalPayment, totalAmount, methodBreakdown);
+//    }
 
     @Transactional
     public PaymentDetailsDTO applyCoupon(Long paymentId, Long couponId) {
@@ -539,5 +577,13 @@ public class PaymentService {
                     .status(ex.getStatusCode())
                     .body(Map.of("message", ex.getReason()));
         }
+    }
+
+
+// M3 NEW ENDPOINT — GET /api/payments/user/{userId}/total?startDate=&endDate=
+    public BigDecimal getUserPaymentTotal(Long userId, LocalDateTime start, LocalDateTime end) {
+        Double total = paymentRepository.sumAmountByUserAndStatusAndDateRange(
+                userId, PaymentStatus.COMPLETED, start, end);
+        return total == null ? BigDecimal.ZERO : BigDecimal.valueOf(total);
     }
 }
