@@ -579,10 +579,8 @@ public class PaymentService {
         }
     }
 
-    // ══════════════════════════════════════════════════════════════════════════════
-// NEW ENDPOINT — GET /api/payments/user/{userId}/total?startDate=&endDate=
-// Called by user-service (S1-F6). Returns BigDecimal (0.0 if no payments).
-// ══════════════════════════════════════════════════════════════════════════════
+
+// M3 NEW ENDPOINT — GET /api/payments/user/{userId}/total?startDate=&endDate=
     public BigDecimal getUserPaymentTotal(Long userId, LocalDateTime start, LocalDateTime end) {
         Double total = paymentRepository.sumAmountByUserAndStatusAndDateRange(
                 userId, PaymentStatus.COMPLETED, start, end);
