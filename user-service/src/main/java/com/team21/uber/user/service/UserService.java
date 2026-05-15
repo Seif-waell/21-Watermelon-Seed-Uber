@@ -924,6 +924,7 @@
 //}
 package com.team21.uber.user.service;
 
+import com.team21.uber.contracts.feign.RideServiceClient;
 import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.cache.CacheInvalidator;
 import com.team21.uber.user.dto.*;
@@ -932,6 +933,7 @@ import com.team21.uber.user.messaging.publishers.UserEventPublisher;
 import com.team21.uber.user.model.*;
 import com.team21.uber.user.repository.*;
 
+import feign.FeignException;
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.http.HttpStatus;
@@ -950,17 +952,20 @@ public class UserService {
     private final CacheInvalidator cacheInvalidator;
     private final EventPublisher eventPublisher;
     private final UserEventPublisher userEventPublisher;
+    private final RideServiceClient rideServiceClient;
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
                        EventPublisher eventPublisher,
-                       UserEventPublisher userEventPublisher) {
+                       UserEventPublisher userEventPublisher,
+                       RideServiceClient rideServiceClient) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
         this.userEventPublisher = userEventPublisher;
+        this.rideServiceClient = rideServiceClient;
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -1036,9 +1041,16 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
-        if (activeRideCount != null && activeRideCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
+        if (user.getStatus() == UserStatus.DEACTIVATED) {
+            return user;
+        }
+        try {
+            int activeRideCount = rideServiceClient.getUserActiveRideCount(id);
+            if (activeRideCount > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
+            }
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
         }
 
         user.setStatus(UserStatus.DEACTIVATED);
