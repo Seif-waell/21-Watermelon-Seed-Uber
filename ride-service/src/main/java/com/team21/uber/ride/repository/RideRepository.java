@@ -32,7 +32,7 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
     // ── S3-F2 ──────────────────────────────────────────
     // REMOVED: findDriverStatusById  — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // KEPT  : updateDriverStatus     — still used by S3-F7 cancelRide until that feature is refactored
+    // KEPT   : updateDriverStatus    — still used by S3-F7 cancelRide until that is refactored
 
     // S3-F2 / S3-F7: update driver status (cross-service native SQL)
     // TODO(S3-F7): remove once cancelRide is refactored to publish ride.cancelled event
@@ -95,16 +95,13 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
     void updateDriverStatusToAvailable(@Param("driverId") Long driverId);
 
-    // S3-F11: cross-service native SQL — look up user name
+    // ── S3-F11 ──────────────────────────────────────────
+    // REMOVED: findDriverNameById       — M3 uses Feign → driver-service GET /api/drivers/{id}
+    // REMOVED: findDriverVehicleTypeById — M3 uses Feign → driver-service GET /api/drivers/{id}
+
+    // KEPT: findUserNameById — still used by findUserName() for S3-F12 user existence check
+    // TODO(S3-F12): remove once getRecommendations is refactored to use Feign → user-service
     @Query(value = "SELECT name FROM users WHERE id = :userId", nativeQuery = true)
     String findUserNameById(@Param("userId") Long userId);
-
-    // S3-F11: cross-service native SQL — look up driver name
-    @Query(value = "SELECT name FROM drivers WHERE id = :driverId", nativeQuery = true)
-    String findDriverNameById(@Param("driverId") Long driverId);
-
-    // S3-F11: cross-service native SQL — look up driver vehicleType from JSONB
-    @Query(value = "SELECT vehicle_details->>'vehicleType' FROM drivers WHERE id = :driverId", nativeQuery = true)
-    String findDriverVehicleTypeById(@Param("driverId") Long driverId);
 }
 
