@@ -928,6 +928,7 @@ import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.cache.CacheInvalidator;
 import com.team21.uber.user.dto.*;
 import com.team21.uber.user.events.EventPublisher;
+import com.team21.uber.user.messaging.publishers.UserEventPublisher;
 import com.team21.uber.user.model.*;
 import com.team21.uber.user.repository.*;
 
@@ -948,15 +949,18 @@ public class UserService {
     private final SavedAddressRepository savedAddressRepository;
     private final CacheInvalidator cacheInvalidator;
     private final EventPublisher eventPublisher;
+    private final UserEventPublisher userEventPublisher;
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
-                       EventPublisher eventPublisher) {
+                       EventPublisher eventPublisher,
+                       UserEventPublisher userEventPublisher) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
+        this.userEventPublisher = userEventPublisher;
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -1040,6 +1044,7 @@ public class UserService {
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
         invalidateUserCaches(id);
+        userEventPublisher.publishUserDeactivated(id);
         return saved;
     }
 
