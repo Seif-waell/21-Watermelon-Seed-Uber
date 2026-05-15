@@ -928,10 +928,8 @@ import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.cache.CacheInvalidator;
 import com.team21.uber.user.dto.*;
 import com.team21.uber.user.events.EventPublisher;
-import com.team21.uber.user.events.UserEventPublisher;
 import com.team21.uber.user.model.*;
 import com.team21.uber.user.repository.*;
-import com.team21.uber.contracts.feign.RideServiceClient;
 
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
@@ -950,21 +948,15 @@ public class UserService {
     private final SavedAddressRepository savedAddressRepository;
     private final CacheInvalidator cacheInvalidator;
     private final EventPublisher eventPublisher;
-    private final RideServiceClient rideServiceClient;
-    private final UserEventPublisher userEventPublisher;
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
-                       EventPublisher eventPublisher,
-                       RideServiceClient rideServiceClient,
-                       UserEventPublisher userEventPublisher) {
+                       EventPublisher eventPublisher) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
-        this.rideServiceClient = rideServiceClient;              // NEW
-        this.userEventPublisher = userEventPublisher;            // NEW
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -1037,36 +1029,17 @@ public class UserService {
 
     @Transactional
     public User deactivateUser(Long id) {
-        // 1. Load user — 404 if not found (caller-existence rule §2.10)
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        // 2. Idempotency: already DEACTIVATED → return 200, no event re-published
-        if (user.getStatus() == UserStatus.DEACTIVATED) {
-            return user;
+        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
+        if (activeRideCount != null && activeRideCount > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
         }
 
-        // 3. Feign → ride-service to check for active rides (M3 change — replaces SQL JOIN)
-        try {
-            int activeCount = rideServiceClient.getUserActiveRideCount(id);
-            if (activeCount > 0) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
-            }
-        } catch (feign.FeignException.NotFound e) {
-            // ride-service found no rides for this user → treat as 0, safe to continue
-        } catch (feign.FeignException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
-        }
-
-        // 4. Commit local DB change first, THEN publish (§2.11 publish-after-commit)
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
         invalidateUserCaches(id);
-
-        // 5. Publish user.deactivated event to RabbitMQ
-        userEventPublisher.publishUserDeactivated(id);
-
         return saved;
     }
 

@@ -4,7 +4,6 @@ import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.model.Role;
 import com.team21.uber.user.model.User;
 import com.team21.uber.user.service.UserService;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -70,19 +69,8 @@ public class UserController {
 
 
     @PutMapping("/{id}/deactivate")
-    public ResponseEntity<User> deactivateUser(
-            @PathVariable Long id,
-            @RequestHeader("X-User-Id")   Long   callerId,
-            @RequestHeader("X-User-Role") String callerRole) {
-
-        // Ownership rule (§2.10): caller must be the same user OR an ADMIN
-        boolean isAdmin = "ADMIN".equalsIgnoreCase(callerRole);
-        if (!isAdmin && !id.equals(callerId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "not authorized to access this resource");
-        }
-
-        return ResponseEntity.ok(userService.deactivateUser(id));
+    public User deactivateUser(@PathVariable Long id) {
+        return userService.deactivateUser(id);
     }
 
     @GetMapping("/preferences/language")
