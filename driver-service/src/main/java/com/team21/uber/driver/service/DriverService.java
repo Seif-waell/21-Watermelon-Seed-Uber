@@ -562,7 +562,7 @@ public class DriverService {
         publish("RATING_RECORDED", saved.getId(), Map.of());
         // M3: publish driver.rated to driver.events exchange
         driverEventPublisher.publishDriverRated(
-                saved.getId(), request.getRideId(), request.getRating(), null);
+                saved.getId(), request.getRideId(), Double.valueOf(request.getRating()), null);
         return saved;
     }
 
