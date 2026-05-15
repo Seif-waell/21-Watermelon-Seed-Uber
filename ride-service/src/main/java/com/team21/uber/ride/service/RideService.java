@@ -16,8 +16,10 @@ import com.team21.uber.ride.repository.RideEventRepository;
 import com.team21.uber.ride.repository.UserNodeRepository;
 import com.team21.uber.ride.messaging.RideEventPublisher;
 import com.team21.uber.contracts.dto.DriverDTO;
+import com.team21.uber.contracts.dto.UserDTO;
 import com.team21.uber.contracts.events.RidePlacedEvent;
 import com.team21.uber.contracts.feign.DriverServiceClient;
+import com.team21.uber.contracts.feign.UserServiceClient;
 import org.springframework.data.neo4j.core.Neo4jClient;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Session;
@@ -55,6 +57,7 @@ public class RideService {
     private final org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider;
     private final DriverServiceClient driverServiceClient;
     private final RideEventPublisher rideEventPublisher;
+    private final UserServiceClient userServiceClient;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -66,7 +69,8 @@ public class RideService {
                        org.springframework.beans.factory.ObjectProvider<Neo4jClient> neo4jClientProvider,
                        org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider,
                        DriverServiceClient driverServiceClient,
-                       RideEventPublisher rideEventPublisher) {
+                       RideEventPublisher rideEventPublisher,
+                       UserServiceClient userServiceClient) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
@@ -75,6 +79,7 @@ public class RideService {
         this.neo4jDriverProvider = neo4jDriverProvider;
         this.driverServiceClient = driverServiceClient;
         this.rideEventPublisher = rideEventPublisher;
+        this.userServiceClient = userServiceClient;
 
         // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
@@ -135,16 +140,13 @@ public class RideService {
     // ── S3-F2: Assign Driver (M3 refactored — Feign + RabbitMQ) ──────────
     @Transactional
     public Ride assignDriver(Long rideId, Long driverId) {
-        // 1. Find ride
         Ride ride = rideRepository.findById(rideId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
 
-        // 2. Validate ride is REQUESTED
         if (ride.getStatus() != RideStatus.REQUESTED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
         }
 
-        // 3. Feign call to driver-service to validate driver existence and availability
         DriverDTO driver;
         try {
             log.info("Calling DriverServiceClient.getDriver with driverId={}", driverId);
@@ -159,22 +161,18 @@ public class RideService {
                     "Driver service temporarily unavailable");
         }
 
-        // 4. Validate driver is AVAILABLE
         if (!"AVAILABLE".equals(driver.status())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not available");
         }
 
-        // 5. Assign driver and update ride status
         ride.setDriverId(driverId);
         ride.setStatus(RideStatus.ACCEPTED);
         Ride saved = rideRepository.save(ride);
 
-        // 6. Publish ride.placed event — driver-service consumer flips driver to BUSY
         rideEventPublisher.publishRidePlaced(
                 new RidePlacedEvent(saved.getId(), saved.getUserId(), driverId)
         );
 
-        // 7. Notify observers (MongoDB audit log — DRIVER_ASSIGNED)
         Map<String, Object> eventPayload = new HashMap<>();
         eventPayload.put("rideId", saved.getId());
         Map<String, Object> details = new HashMap<>();
@@ -342,7 +340,7 @@ public class RideService {
                 completedStops);
     }
 
-    // ── S3-F11: Record User-Driver Riding Pattern ──────────────────────
+    // ── S3-F11: Record User-Driver Riding Pattern (M3 refactored — Feign) ──
     public Map<String, Object> recordInteraction(Long rideId) {
         // b) Find ride by ID in PostgreSQL
         Ride ride = rideRepository.findById(rideId)
@@ -362,7 +360,7 @@ public class RideService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j unavailable");
         }
 
-        // d) Idempotency check
+        // d) Idempotency check — uses Neo4j only, no PG mutation
         boolean alreadyRecorded = false;
         long currentCount = 0L;
         try (Session session = idempDriver.session()) {
@@ -385,19 +383,45 @@ public class RideService {
             return result;
         }
 
-        // e) Look up user and driver via M1 cross-service native SQL pattern (best-effort)
-        String userName = null;
-        String driverName = null;
-        String vehicleType = null;
-        try { userName = rideRepository.findUserNameById(userId); } catch (Exception ignored) {}
-        try { driverName = rideRepository.findDriverNameById(driverId); } catch (Exception ignored) {}
-        try { vehicleType = rideRepository.findDriverVehicleTypeById(driverId); } catch (Exception ignored) {}
-        log.info("recordInteraction lookup userId={} userName={} driverId={} driverName={} vehicleType={}",
-                userId, userName, driverId, driverName, vehicleType);
-        if (userName == null) userName = "User-" + userId;
-        if (driverName == null) driverName = "Driver-" + driverId;
+        // e) M3 change: Replace native SQL with Feign calls to user-service and driver-service
+        log.info("Calling UserServiceClient.getUser with userId={}", userId);
+        UserDTO userDTO;
+        try {
+            userDTO = userServiceClient.getUser(userId);
+            log.info("UserServiceClient.getUser returned name={}", userDTO.name());
+        } catch (FeignException.NotFound e) {
+            log.warn("User not found via Feign for userId={}", userId);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        } catch (FeignException e) {
+            log.error("Feign call to user-service failed for userId={}: {}", userId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
+        }
 
-        // f) Merge nodes and relationship in Neo4j (raw Bolt Driver — SDN abstractions unreliable)
+        log.info("Calling DriverServiceClient.getDriver with driverId={}", driverId);
+        DriverDTO driverDTO;
+        try {
+            driverDTO = driverServiceClient.getDriver(driverId);
+            log.info("DriverServiceClient.getDriver returned name={}", driverDTO.name());
+        } catch (FeignException.NotFound e) {
+            log.warn("Driver not found via Feign for driverId={}", driverId);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+        } catch (FeignException e) {
+            log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Driver service temporarily unavailable");
+        }
+
+        String userName = userDTO.name();
+        String driverName = driverDTO.name();
+        String vehicleType = (driverDTO.vehicleDetails() != null)
+                ? (String) driverDTO.vehicleDetails().getOrDefault("vehicleType", "UNKNOWN")
+                : "UNKNOWN";
+
+        log.info("recordInteraction resolved userId={} userName={} driverId={} driverName={} vehicleType={}",
+                userId, userName, driverId, driverName, vehicleType);
+
+        // f) Merge nodes and relationship in Neo4j (raw Bolt Driver)
         int rideCount = 1;
         Driver driver = neo4jDriverProvider.getIfAvailable();
         if (driver == null) {
@@ -411,17 +435,17 @@ public class RideService {
                             "ON CREATE SET d.name = $driverName, d.vehicleType = $vehicleType " +
                             "MERGE (u)-[r:RODE_WITH]->(d) " +
                             "ON CREATE SET r.rideCount = 1, r.lastRideDate = $now, r.recordedRideIds = [$rideId] " +
-                            "ON MATCH SET r.rideCount = COALESCE(r.rideCount, 0) + 1, r.lastRideDate = $now, r.recordedRideIds = COALESCE(r.recordedRideIds, []) + $rideId " +
+                            "ON MATCH SET r.rideCount = COALESCE(r.rideCount, 0) + 1, r.lastRideDate = $now, " +
+                            "            r.recordedRideIds = COALESCE(r.recordedRideIds, []) + $rideId " +
                             "RETURN r.rideCount AS rc";
             Map<String, Object> params = new HashMap<>();
             params.put("userId", userId);
             params.put("userName", userName);
             params.put("driverId", driverId);
             params.put("driverName", driverName);
-            params.put("vehicleType", vehicleType != null ? vehicleType : "UNKNOWN");
+            params.put("vehicleType", vehicleType);
             params.put("rideId", rideId);
             params.put("now", LocalDateTime.now());
-            // Auto-commit transaction
             Result result = session.run(cypher, params);
             if (result.hasNext()) {
                 Record rec = result.next();
@@ -436,8 +460,7 @@ public class RideService {
                     "Neo4j write failed: " + ex.getMessage());
         }
 
-        // g) Log INTERACTION_RECORDED event to MongoDB via Observer chain
-        //    (only on non-idempotent path)
+        // g) Log INTERACTION_RECORDED to MongoDB via Observer (non-idempotent path only)
         Map<String, Object> eventPayload = new HashMap<>();
         eventPayload.put("rideId", rideId);
         Map<String, Object> details = new HashMap<>();
@@ -461,6 +484,7 @@ public class RideService {
         return resultMap;
     }
 
+    // Used by S3-F12 controller for user existence check (still local SQL until S3-F12 is refactored)
     public String findUserName(Long userId) {
         try { return rideRepository.findUserNameById(userId); }
         catch (Exception e) { return null; }
@@ -519,7 +543,6 @@ public class RideService {
 
     // ── Ride CRUD ──────────────────────────────────────────
 
-    // Ride CRUD
     public Ride createRide(Ride ride) {
         ride.setRequestedAt(LocalDateTime.now());
         ride.setStatus(RideStatus.REQUESTED);
