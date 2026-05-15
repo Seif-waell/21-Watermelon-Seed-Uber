@@ -20,15 +20,16 @@ public interface RideServiceClient {
     @GetMapping("/api/rides/user/{userId}/completed-count")
     long getUserCompletedRideCount(@PathVariable("userId") Long userId);
 
+   // used for S2-F3
     @GetMapping("/api/rides/driver/{driverId}/summary")
     DriverRideSummaryDTO getDriverRideSummary(
-            @PathVariable("driverId") Long driverId,
-            @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate
+        @PathVariable Long driverId,
+        @RequestParam String startDate,
+        @RequestParam String endDate
     );
 
     @GetMapping("/api/rides/driver/{driverId}/active-count")
-    int getDriverActiveRideCount(@PathVariable("driverId") Long driverId);
+    int getActiveRideCount(@PathVariable("driverId") Long driverId);
 
     @GetMapping("/api/rides/driver/{driverId}/completed-count")
     long getDriverCompletedRideCount(@PathVariable("driverId") Long driverId);

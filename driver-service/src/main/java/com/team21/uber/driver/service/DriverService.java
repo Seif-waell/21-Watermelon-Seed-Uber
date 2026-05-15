@@ -1,8 +1,21 @@
 package com.team21.uber.driver.service;
 
 import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
-import com.team21.uber.driver.client.RideServiceClient;
-import com.team21.uber.driver.dto.*;
+//import com.team21.uber.driver.client.RideServiceClient;
+import com.team21.uber.contracts.feign.RideServiceClient;
+//import com.team21.uber.driver.dto.RideDTO;
+import com.team21.uber.contracts.dto.*;
+import com.team21.uber.driver.dto.DriverSearchResultDTO ;
+import com.team21.uber.driver.dto.AvailabilityUpdateRequest;
+import com.team21.uber.driver.dto.DriverDashboardDTO ;
+import com.team21.uber.driver.dto.DriverEarningsDTO ;
+import com.team21.uber.driver.dto.DriverRatingRequest;
+import com.team21.uber.driver.dto.TopDriverDTO;
+//import com.team21.uber.driver.dto.RideDTO;
+import com.team21.uber.contracts.dto.RideDTO;
+import com.team21.uber.driver.dto.DriverDocumentAlertDTO;
+
+//import com.team21.uber.driver.dto.*;
 import com.team21.uber.driver.messaging.DriverEventPublisher;
 import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
@@ -400,7 +413,6 @@ public class DriverService {
     }
 
     // ── S2-F3: Driver Earnings ───────────────────────────────────
-
     public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
@@ -520,6 +532,7 @@ public class DriverService {
      */
     @Transactional
     public Driver rateDriver(Driver driver, DriverRatingRequest request) {
+
         // M3: validate ride via Feign instead of native SQL
         RideDTO ride;
         try {
@@ -542,11 +555,17 @@ public class DriverService {
 
         // Validate ride belongs to this driver and is COMPLETED
         if (ride != null) {
-            if (!driver.getId().equals(ride.getDriverId())) {
+           // if (!driver.getId().equals(ride.getDriverId()))
+                if (!driver.getId().equals(ride.driverId()))
+
+                {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Ride does not belong to this driver");
             }
-            if (!"COMPLETED".equals(ride.getStatus())) {
+            // if (!"COMPLETED".equals(ride.getStatus())) 
+                    if (!"COMPLETED".equals(ride.status())) {
+
+            {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Ride must be COMPLETED to rate the driver");
             }
