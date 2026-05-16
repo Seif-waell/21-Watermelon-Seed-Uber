@@ -44,7 +44,7 @@ public class PaymentEventPublisher {
     private void publish(String routingKey, Object event) {
         try {
             MDC.put("routingKey", routingKey);
-            rabbitTemplate.convertAndSend(PaymentEventConfig.EXCHANGE, routingKey, event);
+            rabbitTemplate.convertAndSend(PaymentEventConfig.PAYMENT_EXCHANGE, routingKey, event);
         } finally {
             MDC.remove("routingKey");
         }
