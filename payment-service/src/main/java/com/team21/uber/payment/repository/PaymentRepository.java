@@ -131,4 +131,6 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("rideId") Long rideId,
             @Param("statuses") List<PaymentStatus> statuses);
 
+    Optional<Payment> findByRideIdAndStatus(Long rideId, PaymentStatus status);
+
 }
