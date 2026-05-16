@@ -24,8 +24,8 @@ public interface RideServiceClient {
     @GetMapping("/api/rides/driver/{driverId}/summary")
     DriverRideSummaryDTO getDriverRideSummary(
             @PathVariable("driverId") Long driverId,
-            @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate
+            @RequestParam(value = "startDate", required = false) String startDate,
+            @RequestParam(value = "endDate", required = false) String endDate
     );
 
     @GetMapping("/api/rides/driver/{driverId}/active-count")
