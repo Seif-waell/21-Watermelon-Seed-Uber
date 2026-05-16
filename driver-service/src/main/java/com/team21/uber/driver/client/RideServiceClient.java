@@ -1,6 +1,7 @@
 package com.team21.uber.driver.client;
 
-import com.team21.uber.driver.dto.RideDTO;
+import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
+import com.team21.uber.driver.dto.*;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,4 +27,12 @@ public interface RideServiceClient {
      */
     @GetMapping("/api/rides/driver/{driverId}/active-count")
     int getActiveRideCount(@PathVariable Long driverId);
+
+    // used for S2-F3
+    @GetMapping("/api/rides/driver/{driverId}/summary")
+    DriverRideSummaryDTO getDriverRideSummary(
+        @PathVariable Long driverId,
+        @RequestParam String startDate,
+        @RequestParam String endDate
+    );
 }
