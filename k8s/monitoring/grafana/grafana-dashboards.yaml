@@ -98,7 +98,85 @@ data:
     {
       "title": "Payment Service Dashboard",
       "uid": "payment-service-dash",
-      "panels": [],
+      "tags": ["uber", "payment"],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Error Rate (per minute)",
+          "type": "timeseries",
+          "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"payment-service\", level=\"ERROR\"}[1m])",
+              "legendFormat": "ERRORs/min"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Feign Call Outcomes",
+          "type": "barchart",
+          "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"Feign call to\" | json[5m])",
+              "legendFormat": "Feign calls"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "RabbitMQ Event Audit",
+          "type": "timeseries",
+          "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+          "targets": [
+            {
+              "expr": "rate({app=\"uber\", service=\"payment-service\"} |= \"Published payment\"[5m])",
+              "legendFormat": "Published/s"
+            },
+            {
+              "expr": "rate({app=\"uber\", service=\"payment-service\"} |= \"Consuming ride\"[5m])",
+              "legendFormat": "Consumed/s"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "HTTP Request Rate (per second)",
+          "type": "timeseries",
+          "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "rate(http_server_requests_seconds_count{service=\"payment-service\"}[1m])",
+              "legendFormat": "{{uri}} {{method}}"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "HTTP Latency P99",
+          "type": "timeseries",
+          "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{service=\"payment-service\"}[1m]))",
+              "legendFormat": "P99 {{uri}}"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "JVM Heap Usage",
+          "type": "gauge",
+          "gridPos": { "x": 0, "y": 16, "w": 8, "h": 8 },
+          "targets": [
+            {
+              "expr": "jvm_memory_used_bytes{service=\"payment-service\", area=\"heap\"} / jvm_memory_max_bytes{service=\"payment-service\", area=\"heap\"} * 100",
+              "legendFormat": "Heap %"
+            }
+          ]
+        }
+    ],
       "schemaVersion": 38,
       "version": 1
     }
