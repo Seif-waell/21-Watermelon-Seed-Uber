@@ -1,8 +1,12 @@
 package com.team21.uber.driver.service;
 
+import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
 import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
-import com.team21.uber.driver.client.RideServiceClient;
+//import com.team21.uber.driver.client.RideServiceClient;
+import com.team21.uber.contracts.feign.RideServiceClient;
 import com.team21.uber.driver.dto.*;
+
+import com.team21.uber.contracts.dto.RideDTO;
 import com.team21.uber.driver.messaging.DriverEventPublisher;
 import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
@@ -410,6 +414,19 @@ public class DriverService {
 
         List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
         Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+        
+        // M3: Replace native SQL with Feign call to ride-service
+        String start = startDate != null ? startDate.toLocalDate().toString() : null;
+        String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
+
+         DriverRideSummaryDTO summary;
+        try {
+            summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
+        } catch (FeignException.NotFound e) {
+            summary = DriverRideSummaryDTO.empty();
+        } catch (Exception e) {
+            log.warn("Feign call to ride-service failed for getDriverEarnings({}), falling back to local query: {}",
+                    driverId, e.getMessage());
 
         // return new DriverEarningsDTO(
         //         driver.getId(),
@@ -427,13 +444,21 @@ public class DriverService {
         .averageEarningsPerRide(((Number) result[2]).doubleValue())
         .build();
     }
+    return DriverEarningsDTO.builder()
+            .driverId(driver.getId())
+            .driverName(driver.getName())
+            .totalRides(summary.totalRides())
+            .totalEarnings(summary.totalEarnings())
+            .averageEarningsPerRide(summary.averageFare())
+            .build();
+}
 
     // ── S2-F4: Update Driver Availability ───────────────────────
 
     public boolean hasActiveRides(Long driverId) {
         // M3: use Feign → ride-service instead of direct DB query
         try {
-            int count = rideServiceClient.getActiveRideCount(driverId);
+            int count = rideServiceClient.getDriverActiveRideCount(driverId);
             return count > 0;
         } catch (FeignException.NotFound e) {
             return false;
@@ -542,11 +567,11 @@ public class DriverService {
 
         // Validate ride belongs to this driver and is COMPLETED
         if (ride != null) {
-            if (!driver.getId().equals(ride.getDriverId())) {
+            if (!driver.getId().equals(ride.driverId())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Ride does not belong to this driver");
             }
-            if (!"COMPLETED".equals(ride.getStatus())) {
+            if (!"COMPLETED".equals(ride.status())) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "Ride must be COMPLETED to rate the driver");
             }
