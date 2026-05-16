@@ -81,10 +81,130 @@ data:
   ride-dashboard.json: |
     {
       "title": "Ride Service Dashboard",
-      "uid": "ride-service-dash",
-      "panels": [],
+      "uid": "ride-service-dashboard",
+      "version": 1,
       "schemaVersion": 38,
-      "version": 1
+      "panels": [
+        {
+          "id": 1,
+          "title": "Error Rate (ride-service) — LogQL",
+          "type": "timeseries",
+          "description": "Count of ERROR-level log lines per minute. Spike = something is wrong.",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "expr": "sum(count_over_time({app=\"uber\", service=\"ride-service\", level=\"ERROR\"} [1m])) by (service)",
+              "legendFormat": "errors/min",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Saga State Transitions — LogQL",
+          "type": "logs",
+          "description": "Ride status transitions logged at INFO level with rideId. Shows the saga flow per ride.",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "expr": "{app=\"uber\", service=\"ride-service\"} | json | message =~ \"transitioning\"",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "RabbitMQ Event Audit — ride.events Published — LogQL",
+          "type": "timeseries",
+          "description": "Rate of ride events published per routing key (ride.placed, ride.completed, ride.cancelled).",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "expr": "sum by (routingKey) (count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"Published\" [5m]))",
+              "legendFormat": "{{routingKey}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Feign Call Outcomes — LogQL",
+          "type": "timeseries",
+          "description": "Successful vs failed Feign calls from ride-service to driver/user/location services.",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "datasource": { "type": "loki", "uid": "loki" },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"returned successfully\" [5m])",
+              "legendFormat": "Feign success",
+              "refId": "A"
+            },
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"Feign call to .* failed\" [5m])",
+              "legendFormat": "Feign failures",
+              "refId": "B"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "title": "HTTP Request Rate — PromQL",
+          "type": "timeseries",
+          "description": "Requests per second per endpoint on ride-service.",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            {
+              "expr": "sum by (uri) (rate(http_server_requests_seconds_count{job=\"ride-service\"}[5m]))",
+              "legendFormat": "{{uri}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "title": "HTTP P99 Latency — PromQL",
+          "type": "timeseries",
+          "description": "P50/P95/P99 latency percentiles per endpoint.",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.99, sum by (uri, le) (rate(http_server_requests_seconds_bucket{job=\"ride-service\"}[5m])))",
+              "legendFormat": "P99 {{uri}}",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (uri, le) (rate(http_server_requests_seconds_bucket{job=\"ride-service\"}[5m])))",
+              "legendFormat": "P95 {{uri}}",
+              "refId": "B"
+            }
+          ]
+        },
+        {
+          "id": 7,
+          "title": "JVM Heap Usage — PromQL",
+          "type": "timeseries",
+          "description": "Heap memory used vs max — watch for OOM pressure.",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "targets": [
+            {
+              "expr": "jvm_memory_used_bytes{job=\"ride-service\", area=\"heap\"}",
+              "legendFormat": "Heap used",
+              "refId": "A"
+            },
+            {
+              "expr": "jvm_memory_max_bytes{job=\"ride-service\", area=\"heap\"}",
+              "legendFormat": "Heap max",
+              "refId": "B"
+            }
+          ]
+        }
+      ]
     }
   location-dashboard.json: |
     {
