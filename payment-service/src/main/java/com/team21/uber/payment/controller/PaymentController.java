@@ -187,15 +187,15 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getUserPaymentTotal(userId, start, end));
     }
 
-    @GetMapping("/analytics/vehicle-type")
-    public ResponseEntity<List<VehicleTypeRevenueDTO>> getRevenueByVehicleType(
-            @RequestParam String startDate,
-            @RequestParam String endDate) {
-        log.info("Received GET /api/payments/analytics/vehicle-type");
-        List<VehicleTypeRevenueDTO> result =
-                paymentAnalyticsService.getRevenueByVehicleType(startDate, endDate);
-        log.info("Returning 200 for GET /api/payments/analytics/vehicle-type");
-        return ResponseEntity.ok(result);
-    }
+//    @GetMapping("/analytics/vehicle-type")
+//    public ResponseEntity<List<VehicleTypeRevenueDTO>> getRevenueByVehicleType(
+//            @RequestParam String startDate,
+//            @RequestParam String endDate) {
+//        log.info("Received GET /api/payments/analytics/vehicle-type");
+//        List<VehicleTypeRevenueDTO> result =
+//                paymentAnalyticsService.getRevenueByVehicleType(startDate, endDate);
+//        log.info("Returning 200 for GET /api/payments/analytics/vehicle-type");
+//        return ResponseEntity.ok(result);
+//    }
 
 }
