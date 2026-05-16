@@ -91,3 +91,4 @@ feign:
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF}
   expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+
