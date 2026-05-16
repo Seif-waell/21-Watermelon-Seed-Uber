@@ -4,9 +4,9 @@ import com.team21.uber.contracts.events.RideCancelledEvent;
 import com.team21.uber.contracts.events.RideCompletedEvent;
 import com.team21.uber.payment.config.PaymentEventConfig;
 import com.team21.uber.payment.model.Payment;
+import com.team21.uber.payment.model.PaymentMethod;
 import com.team21.uber.payment.model.PaymentStatus;
 import com.team21.uber.payment.repository.PaymentRepository;
-import com.team21.uber.payment.service.PaymentService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -40,9 +40,9 @@ public class RideEventConsumer {
             MDC.put("routingKey", "ride.completed");
             log.info("Consuming ride.completed for rideId={}", event.rideId());
 
-            // Idempotency: check if a payment already exists for this ride
-            Optional<Payment> existing = paymentRepository.findByRideIdNative(event.rideId());
-            if (existing.isPresent() && existing.get().getStatus() != PaymentStatus.PENDING) {
+            // Idempotency: check if ANY payment already exists for this ride
+            Optional<Payment> existing = paymentRepository.findByRideId(event.rideId());
+            if (existing.isPresent()) {
                 log.info("Payment already exists for rideId={} with status={} — skipping",
                         event.rideId(), existing.get().getStatus());
                 return;
@@ -53,6 +53,7 @@ public class RideEventConsumer {
             payment.setRideId(event.rideId());
             payment.setUserId(event.userId());
             payment.setAmount(event.fare() != null ? event.fare() : 0.0);
+            payment.setMethod(PaymentMethod.CASH);
             payment.setStatus(PaymentStatus.PENDING);
             payment.setCreatedAt(LocalDateTime.now());
             payment.setTransactionDetails(new HashMap<>());
@@ -68,7 +69,7 @@ public class RideEventConsumer {
                     saved.getId(), event.rideId());
         } catch (Exception e) {
             log.error("Failed to process ride.completed for rideId={}: {}", event.rideId(), e.getMessage());
-            throw e; // Let Spring retry + DLQ
+            throw e;
         } finally {
             MDC.remove("rideId");
             MDC.remove("userId");

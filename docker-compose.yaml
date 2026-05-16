@@ -200,21 +200,60 @@ services:
     ports:
       - "8085:8080"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/uberdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://payment-postgres:5432/uberdb-payments
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/ubermongo?authSource=admin
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: redispass
+      SPRING_RABBITMQ_HOST: rabbitmq
       JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
       JWT_EXPIRATION: 86400000
     depends_on:
-      postgres:
+      payment-postgres:
         condition: service_healthy
       mongo:
         condition: service_healthy
       redis:
         condition: service_healthy
-      user-service:
-        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+  # ── NEW: RabbitMQ for M3 event-driven saga ──────────────────────────
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: uber-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # ── NEW: Isolated PostgreSQL for payment-service (M3 DB isolation) ──
+  payment-postgres:
+    image: postgres:17
+    container_name: uber-payment-postgres
+    ports:
+      - "5436:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: uberdb-payments
+    volumes:
+      - payment-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d uberdb-payments" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
 volumes:
   pgdata:
@@ -222,3 +261,5 @@ volumes:
   es-data:
   neo4j-data:
   cassandra-data:
+  rabbitmq-data:
+  payment-pgdata:

@@ -125,4 +125,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("end") LocalDateTime end);
 
 
+    @Query(value = "SELECT * FROM payments WHERE ride_id = :rideId LIMIT 1", nativeQuery = true)
+    Optional<Payment> findByRideId(@Param("rideId") Long rideId);
+
+
 }
