@@ -70,7 +70,14 @@ public class UserController {
 
 
     @PutMapping("/{id}/deactivate")
-    public User deactivateUser(@PathVariable Long id) {
+    public User deactivateUser(@PathVariable Long id,
+                               @RequestHeader("X-User-Id") Long callerId,
+                               @RequestHeader("X-User-Role") String callerRole) {
+
+        // must be the same user OR an ADMIN
+        if (!callerId.equals(id) && !callerRole.equals("ADMIN")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not authorized to access this resource");
+        }
         return userService.deactivateUser(id);
     }
 

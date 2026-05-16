@@ -1042,9 +1042,16 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        Long activeRideCount = userRepository.countActiveRidesByUserId(id);
-        if (activeRideCount != null && activeRideCount > 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
+        if (user.getStatus() == UserStatus.DEACTIVATED) {
+            return user;
+        }
+        try {
+            int activeRideCount = rideServiceClient.getUserActiveRideCount(id);
+            if (activeRideCount > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
+            }
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
         }
 
         user.setStatus(UserStatus.DEACTIVATED);
