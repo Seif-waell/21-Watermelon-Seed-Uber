@@ -30,11 +30,7 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
 
-    // ── S3-F2 ──────────────────────────────────────────
-    // REMOVED: findDriverStatusById  — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // KEPT   : updateDriverStatus    — still used by S3-F7 cancelRide until that is refactored
-
-    // S3-F2 / S3-F7: update driver status (cross-service native SQL)
+    // ── S3-F2 / S3-F7 ──────────────────────────────────
     // TODO(S3-F7): remove once cancelRide is refactored to publish ride.cancelled event
     @Modifying
     @Transactional
@@ -95,13 +91,13 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
     void updateDriverStatusToAvailable(@Param("driverId") Long driverId);
 
-    // ── S3-F11 ──────────────────────────────────────────
-    // REMOVED: findDriverNameById       — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // REMOVED: findDriverVehicleTypeById — M3 uses Feign → driver-service GET /api/drivers/{id}
-
-    // KEPT: findUserNameById — still used by findUserName() for S3-F12 user existence check
-    // TODO(S3-F12): remove once getRecommendations is refactored to use Feign → user-service
-    @Query(value = "SELECT name FROM users WHERE id = :userId", nativeQuery = true)
-    String findUserNameById(@Param("userId") Long userId);
+    // ── Cross-service SQL status after S3-F2, S3-F11, S3-F12 refactors ──
+    // REMOVED: findDriverStatusById      — S3-F2 uses Feign → driver-service
+    // REMOVED: findDriverNameById        — S3-F11 uses Feign → driver-service
+    // REMOVED: findDriverVehicleTypeById — S3-F11 uses Feign → driver-service
+    // REMOVED: findUserNameById          — S3-F12 uses Feign → user-service
+    //
+    // Remaining cross-service SQL: updateDriverStatus, setDriverAvailable, createPendingPayment
+    // These will be removed when S3-F4 and S3-F7 are refactored to use RabbitMQ events.
 }
 
