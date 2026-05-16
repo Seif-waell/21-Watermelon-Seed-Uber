@@ -100,7 +100,16 @@ public class PaymentController {
     }
 
     @GetMapping("/user/{userId}/summary")
-    public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
+    public ResponseEntity<UserPaymentSummaryDTO> userSummary(
+            @PathVariable Long userId,
+            @RequestHeader(value = "X-User-Id", required = false) Long requestingUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String requestingUserRole) {
+
+        if ("RIDER".equals(requestingUserRole) && !userId.equals(requestingUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Access denied: riders can only view their own payment summary");
+        }
+
         return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
     }
   

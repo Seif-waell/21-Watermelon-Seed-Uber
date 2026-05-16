@@ -170,11 +170,11 @@ public class PaymentService {
     @Cacheable(value = "S5-F3", key = "#userId")
     public UserPaymentSummaryDTO getUserPaymentSummary(Long userId) {
         // ── Feign: verify user exists ────────────────────────────────────────────
-//        try {
-//            userServiceClient.getUser(userId);
-//        } catch (FeignException.NotFound e) {
-//            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
-//        }
+        try {
+            userServiceClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        }
 
         // ── Build breakdown from local payments table ────────────────────────────
         List<Object[]> rows = paymentRepository.getCompletedPaymentsByMethod(userId);
