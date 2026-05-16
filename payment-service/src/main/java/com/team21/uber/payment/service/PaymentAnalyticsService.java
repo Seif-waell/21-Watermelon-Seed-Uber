@@ -2,8 +2,8 @@ package com.team21.uber.payment.service;
 
 import com.team21.uber.contracts.dto.DriverDTO;
 import com.team21.uber.contracts.dto.RideDTO;
-import com.team21.uber.contracts.feign.DriverServiceClient;
-import com.team21.uber.contracts.feign.RideServiceClient;
+import com.team21.uber.payment.feign.DriverServiceClient;
+import com.team21.uber.payment.feign.RideServiceClient;
 import com.team21.uber.payment.dto.VehicleTypeRevenueDTO;
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
@@ -59,7 +59,7 @@ public class PaymentAnalyticsService {
             Long driverId;
             try {
                 log.info("Calling RideServiceClient.getRide with args={}", rideId);
-                RideDTO ride = rideServiceClient.getRide(rideId);
+                RideServiceClient.RideResponse ride = rideServiceClient.getRide(rideId);
                 driverId = ride.driverId();
                 log.info("RideServiceClient.getRide returned successfully");
             } catch (FeignException e) {
@@ -72,7 +72,7 @@ public class PaymentAnalyticsService {
             String vehicleType = driverVehicleCache.computeIfAbsent(driverId, id -> {
                 try {
                     log.info("Calling DriverServiceClient.getDriver with args={}", id);
-                    DriverDTO driver = driverServiceClient.getDriver(id);
+                    DriverServiceClient.DriverResponse driver = driverServiceClient.getDriver(id);
                     log.info("DriverServiceClient.getDriver returned successfully");
                     Object vt = driver.vehicleDetails() != null
                             ? driver.vehicleDetails().get("vehicleType")
