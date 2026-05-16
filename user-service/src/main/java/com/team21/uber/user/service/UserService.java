@@ -937,6 +937,7 @@ import com.team21.uber.user.repository.*;
 import feign.FeignException;
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -1119,10 +1120,24 @@ public class UserService {
         if (lang == null || lang.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "lang must not be blank");
         }
-        return userRepository.findUsersByLanguageAndMinCompletedRides(
-                lang.trim(),
-                minRides == null ? 0 : minRides
-        );
+        int threshold = (minRides == null ? 0 : minRides);
+        //limit to 100 is applied on the query
+        List<User> candidates = userRepository.findUsersByLanguagePreference(lang.trim());
+
+        return candidates.stream()
+                .filter(user -> {
+                    try {
+                        long count = rideServiceClient.getUserCompletedRideCount(user.getId());
+                        return count >= threshold;
+                    } catch (FeignException e) {
+                        return false;
+                    }
+                })
+                .collect(Collectors.toList());
+//        return userRepository.findUsersByLanguageAndMinCompletedRides(
+//                lang.trim(),
+//                minRides == null ? 0 : minRides
+//        );
     }
 
     // ── S1-F3: Ride Summary ───────────────────────────────────────────────────
