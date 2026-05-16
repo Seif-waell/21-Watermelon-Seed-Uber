@@ -89,13 +89,13 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     // S3-F7 — REMOVED: updateDriverStatusToAvailable
     // Driver re-availability happens asynchronously when driver-service consumes ride.cancelled
 
-    // ── S3-F11 ──────────────────────────────────────────
-    // REMOVED: findDriverNameById       — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // REMOVED: findDriverVehicleTypeById — M3 uses Feign → driver-service GET /api/drivers/{id}
-
-    // KEPT: findUserNameById — still used by findUserName() for S3-F12 user existence check
-    // TODO(S3-F12): remove once getRecommendations is refactored to use Feign → user-service
-    @Query(value = "SELECT name FROM users WHERE id = :userId", nativeQuery = true)
-    String findUserNameById(@Param("userId") Long userId);
+    // ── Cross-service SQL status after S3-F2, S3-F11, S3-F12 refactors ──
+    // REMOVED: findDriverStatusById      — S3-F2 uses Feign → driver-service
+    // REMOVED: findDriverNameById        — S3-F11 uses Feign → driver-service
+    // REMOVED: findDriverVehicleTypeById — S3-F11 uses Feign → driver-service
+    // REMOVED: findUserNameById          — S3-F12 uses Feign → user-service
+    //
+    // Remaining cross-service SQL: updateDriverStatus, setDriverAvailable, createPendingPayment
+    // These will be removed when S3-F4 and S3-F7 are refactored to use RabbitMQ events.
 }
 

@@ -357,11 +357,9 @@ public class RideService {
 
     // ── S3-F11: Record User-Driver Riding Pattern (M3 refactored — Feign) ──
     public Map<String, Object> recordInteraction(Long rideId) {
-        // b) Find ride by ID in PostgreSQL
         Ride ride = rideRepository.findById(rideId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
 
-        // c) Verify ride status is COMPLETED
         if (ride.getStatus() != RideStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only COMPLETED rides can record interactions. Current status: " + ride.getStatus());
@@ -370,12 +368,18 @@ public class RideService {
         Long userId = ride.getUserId();
         Long driverId = ride.getDriverId();
 
+        // Guard: driverId must not be null for a COMPLETED ride
+        if (driverId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride has no assigned driver — cannot record interaction");
+        }
+
         Driver idempDriver = neo4jDriverProvider.getIfAvailable();
         if (idempDriver == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j unavailable");
         }
 
-        // d) Idempotency check — uses Neo4j only, no PG mutation
+        // Idempotency check
         boolean alreadyRecorded = false;
         long currentCount = 0L;
         try (Session session = idempDriver.session()) {
@@ -398,7 +402,7 @@ public class RideService {
             return result;
         }
 
-        // e) M3 change: Replace native SQL with Feign calls to user-service and driver-service
+        // M3: Feign calls to user-service and driver-service
         log.info("Calling UserServiceClient.getUser with userId={}", userId);
         UserDTO userDTO;
         try {
@@ -436,7 +440,7 @@ public class RideService {
         log.info("recordInteraction resolved userId={} userName={} driverId={} driverName={} vehicleType={}",
                 userId, userName, driverId, driverName, vehicleType);
 
-        // f) Merge nodes and relationship in Neo4j (raw Bolt Driver)
+        // Neo4j merge (unchanged from M2)
         int rideCount = 1;
         Driver driver = neo4jDriverProvider.getIfAvailable();
         if (driver == null) {
@@ -475,7 +479,7 @@ public class RideService {
                     "Neo4j write failed: " + ex.getMessage());
         }
 
-        // g) Log INTERACTION_RECORDED to MongoDB via Observer (non-idempotent path only)
+        // MongoDB Observer (non-idempotent path only)
         Map<String, Object> eventPayload = new HashMap<>();
         eventPayload.put("rideId", rideId);
         Map<String, Object> details = new HashMap<>();
@@ -486,10 +490,9 @@ public class RideService {
         eventPayload.put("details", details);
         notifyObservers("INTERACTION_RECORDED", eventPayload);
 
-        // Invalidate S3-F12 recommendation cache (wildcard per §4.4.4)
+        // Invalidate S3-F12 recommendation cache
         cacheService.evictByPattern("ride-service::S3-F12::*");
 
-        // h) Return 200 with confirmation
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("message", "Interaction recorded successfully");
         resultMap.put("rideId", rideId);
@@ -499,29 +502,28 @@ public class RideService {
         return resultMap;
     }
 
-    // Used by S3-F12 controller for user existence check (still local SQL until S3-F12 is refactored)
-    public String findUserName(Long userId) {
-        try { return rideRepository.findUserNameById(userId); }
-        catch (Exception e) { return null; }
-    }
-
-    public boolean userNodeExists(Long userId) {
-        Driver d = neo4jDriverProvider.getIfAvailable();
-        if (d == null) return false;
-        try (Session s = d.session()) {
-            Result r = s.run("MATCH (u:User {userId: $userId}) RETURN count(u) > 0 AS exists",
-                    Map.of("userId", userId));
-            if (r.hasNext()) return r.next().get("exists").asBoolean(false);
-            return false;
-        } catch (Exception e) { return false; }
-    }
-
-    // S3-F12: recommendations via Neo4j collaborative filtering
+    // ── S3-F12: Recommendations (M3 refactored — Feign for user check + driver enrichment) ──
     public List<Map<String, Object>> getRecommendations(Long userId, int limit) {
+        // 1. Verify user exists via Feign → user-service (M3 change — replaces findUserNameById SQL)
+        log.info("Calling UserServiceClient.getUser for recommendations userId={}", userId);
+        try {
+            userServiceClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
+            log.warn("User not found via Feign for userId={}", userId);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + userId);
+        } catch (FeignException e) {
+            log.error("Feign call to user-service failed for userId={}: {}", userId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
+        }
+
+        // 2. Neo4j collaborative filtering — get candidate driverIds + scores (unchanged from M2)
         Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
         if (neo4j == null) {
             return new ArrayList<>();
         }
+
+        List<Map<String, Object>> candidates;
         try {
             java.util.Collection<Map<String, Object>> rows = neo4j.query(
                             "MATCH (u:User {userId: $userId})-[:RODE_WITH]->(d:Driver) " +
@@ -532,28 +534,59 @@ public class RideService {
                                     "MATCH (other)-[r2:RODE_WITH]->(rec:Driver) " +
                                     "WHERE NOT rec.driverId IN userDrivers " +
                                     "WITH rec, sum(r2.rideCount) AS score " +
-                                    "RETURN rec.driverId AS driverId, rec.name AS name, rec.vehicleType AS vehicleType, score " +
+                                    "RETURN rec.driverId AS driverId, score " +
                                     "ORDER BY score DESC LIMIT $limit")
                     .bind(userId).to("userId")
-                    .bind((long) limit).to("limit")
+                    .bind((long) Math.min(limit, 100)).to("limit")  // Cap at 100 per §2.10
                     .fetch()
                     .all();
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (Map<String, Object> row : rows) {
-                Map<String, Object> dto = new HashMap<>();
-                Object did = row.get("driverId");
-                dto.put("driverId", did instanceof Number n ? n.longValue() : did);
-                dto.put("name", row.get("name"));
-                dto.put("vehicleType", row.get("vehicleType"));
-                Object sc = row.get("score");
-                dto.put("score", sc instanceof Number n ? n.longValue() : 0L);
-                out.add(dto);
-            }
-            return out;
+            candidates = new ArrayList<>(rows);
         } catch (Exception ex) {
             log.warn("Recommendations Neo4j query failed for user={}: {}", userId, ex.toString());
             return new ArrayList<>();
         }
+
+        // 3. M3 change: Enrich each candidate with Feign → driver-service (replaces Neo4j-stored name/vehicleType)
+        List<Map<String, Object>> enriched = new ArrayList<>();
+        for (Map<String, Object> candidate : candidates) {
+            Object did = candidate.get("driverId");
+            Long candidateDriverId = (did instanceof Number n) ? n.longValue() : null;
+            if (candidateDriverId == null) continue;
+
+            Object sc = candidate.get("score");
+            long score = (sc instanceof Number n) ? n.longValue() : 0L;
+
+            try {
+                log.info("Enriching recommendation: Feign → driver-service for driverId={}", candidateDriverId);
+                DriverDTO driverDTO = driverServiceClient.getDriver(candidateDriverId);
+
+                String vehicleType = (driverDTO.vehicleDetails() != null)
+                        ? (String) driverDTO.vehicleDetails().getOrDefault("vehicleType", "UNKNOWN")
+                        : "UNKNOWN";
+
+                Map<String, Object> dto = new HashMap<>();
+                dto.put("driverId", candidateDriverId);
+                dto.put("name", driverDTO.name());
+                dto.put("vehicleType", vehicleType);
+                dto.put("score", score);
+                enriched.add(dto);
+            } catch (FeignException.NotFound e) {
+                // Driver no longer exists — skip this candidate
+                log.warn("Driver {} no longer exists in driver-service, skipping recommendation", candidateDriverId);
+            } catch (FeignException e) {
+                // Driver service unavailable — use fallback from Neo4j node data
+                log.warn("driver-service unavailable for driverId={}, using Neo4j fallback: {}",
+                        candidateDriverId, e.getMessage());
+                Map<String, Object> dto = new HashMap<>();
+                dto.put("driverId", candidateDriverId);
+                dto.put("name", candidate.getOrDefault("name", "Unknown"));
+                dto.put("vehicleType", candidate.getOrDefault("vehicleType", "UNKNOWN"));
+                dto.put("score", score);
+                enriched.add(dto);
+            }
+        }
+
+        return enriched;
     }
 
     // ── Ride CRUD ──────────────────────────────────────────
@@ -593,3 +626,4 @@ public class RideService {
         rideRepository.deleteById(id);
     }
 }
+
