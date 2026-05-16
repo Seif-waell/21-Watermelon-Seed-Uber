@@ -120,13 +120,16 @@ public class UserController {
 //        }
 //    }
     @GetMapping("/{id}/ride-summary")
-    public ResponseEntity<UserRideSummaryDTO> getUserRideSummary(@PathVariable Long id) {
-        try {
+    public ResponseEntity<UserRideSummaryDTO> getUserRideSummary(
+        @PathVariable Long id,
+        @RequestHeader("X-User-Id") Long callerId,
+        @RequestHeader("X-User-Role") String callerRole) {
+
+            if (!callerId.equals(id) && !callerRole.equals("ADMIN")) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "not authorized to access this resource");
+            }
+
             return ResponseEntity.ok(userService.getUserRideSummary(id));
-        } catch (Exception e) {
-            e.printStackTrace(); // 👈 ADD THIS
-            return ResponseEntity.notFound().build();
-        }
     }
     @GetMapping("/{id}")
     @PreAuthorize("#id == authentication.principal or hasRole('ADMIN')")
