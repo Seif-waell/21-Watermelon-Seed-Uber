@@ -15,29 +15,32 @@ spec:
     spec:
       containers:
         - name: ride-service
-          # Replace <your-registry> with your actual container registry
-          image: <your-registry>/ride-service:latest
-          imagePullPolicy: IfNotPresent
+          image: team21/ride-service:latest
           ports:
             - containerPort: 8080
           envFrom:
             - configMapRef:
-                name: ride-service-configmap
-            - secretRef:
-                name: ride-postgres-secret
+                name: ride-service-config
           env:
             - name: JWT_SECRET
               valueFrom:
                 secretKeyRef:
                   name: jwt-secret
-                  key: jwt-secret
-          resources:
-            limits:
-              memory: "768Mi"
-              cpu: "500m"
-            requests:
-              memory: "512Mi"
-              cpu: "250m"
+                  key: JWT_SECRET
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: ride-postgres-secret
+                  key: POSTGRES_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ride-postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: SPRING_NEO4J_AUTHENTICATION_PASSWORD
+              value: neo4jpass
+            - name: SPRING_DATA_REDIS_PASSWORD
+              value: redispass
           readinessProbe:
             httpGet:
               path: /actuator/health
@@ -51,3 +54,10 @@ spec:
               port: 8080
             initialDelaySeconds: 60
             periodSeconds: 30
+          resources:
+            requests:
+              memory: 512Mi
+              cpu: 200m
+            limits:
+              memory: 1Gi
+              cpu: 500m
