@@ -1,9 +1,9 @@
 package com.team21.uber.user.messaging.publishers;
 
-import com.team21.uber.user.events.UserDeactivatedEvent;
-import com.team21.uber.user.events.UserRegisteredEvent;
+import com.team21.uber.contracts.events.UserRegisteredEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.team21.uber.contracts.events.UserDeactivatedEvent;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
