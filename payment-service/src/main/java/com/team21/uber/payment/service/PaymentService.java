@@ -3,7 +3,7 @@ package com.team21.uber.payment.service;
 import com.team21.uber.contracts.dto.RideDTO;
 import com.team21.uber.contracts.events.PaymentCompletedEvent;
 import com.team21.uber.contracts.events.PaymentFailedEvent;
-import com.team21.uber.contracts.feign.RideServiceClient;
+import com.team21.uber.payment.feign.RideServiceClient;
 import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.cache.CacheInvalidator;
 import com.team21.uber.payment.feign.UserServiceClient;
@@ -551,7 +551,7 @@ public class PaymentService {
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
 
         // 1. Feign → ride-service (replaces findRideStatusById + findRideDetailsById)
-        RideDTO ride;
+        RideServiceClient.RideResponse ride;
         try {
             log.info("Calling RideServiceClient.getRide with args={}", rideId);
             ride = rideServiceClient.getRide(rideId);
@@ -606,7 +606,7 @@ public class PaymentService {
         }
 
         // 5. Compute surge fee from ride fare (no cross-service call needed)
-        double amount = ride.fare() != null ? ride.fare() : payment.getAmount();
+        double amount = ride.amount() != null ? ride.amount() : payment.getAmount();
         double surgeFee = amount * 0.15; // default — metadata-based calc removed (cross-service SQL gone)
 
         // 6. Mark COMPLETED

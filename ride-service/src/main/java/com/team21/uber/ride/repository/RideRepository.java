@@ -30,23 +30,12 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
     boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
 
-    // ── S3-F2 ──────────────────────────────────────────
-    // REMOVED: findDriverStatusById  — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // KEPT   : updateDriverStatus    — still used by S3-F7 cancelRide until that is refactored
-
-    // S3-F2 / S3-F7: update driver status (cross-service native SQL)
-    // TODO(S3-F7): remove once cancelRide is refactored to publish ride.cancelled event
-    @Modifying
-    @Transactional
-    @Query(value = "UPDATE drivers SET status = :status WHERE id = :driverId", nativeQuery = true)
-    void updateDriverStatus(@Param("driverId") Long driverId,
-                            @Param("status") String status);
-
-    // S3-F3: count nearby active rides for surge pricing
+    // ── S3-F3 ──────────────────────────────────────────
+    // Surge pricing — reads only the local rides table (no cross-service call)
     @Query(value = """
     SELECT COUNT(*) FROM rides
     WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
-    AND pickup_latitude BETWEEN :latMin AND :latMax
+    AND pickup_latitude  BETWEEN :latMin AND :latMax
     AND pickup_longitude BETWEEN :lonMin AND :lonMax
     """, nativeQuery = true)
     int countNearbyActiveRides(
@@ -56,34 +45,18 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             @Param("lonMax") double lonMax
     );
 
-    // ── S3-F4 ──────────────────────────────────────────
-
-    @Modifying
-    @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
-    void setDriverAvailable(@Param("driverId") Long driverId);
-
-    @Modifying
-    @Query(value = """
-    INSERT INTO payments (ride_id, user_id, amount, method, status, transaction_details, created_at)
-    VALUES (:rideId, :userId, :amount, 'CASH', 'PENDING', '{}', NOW())
-    """, nativeQuery = true)
-    void createPendingPayment(@Param("rideId") Long rideId,
-                              @Param("userId") Long userId,
-                              @Param("amount") Double amount);
-
     // ── S3-F5 ──────────────────────────────────────────
-
     @Query(value = "SELECT * FROM rides WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Ride> findByMetadataField(@Param("key") String key, @Param("value") String value);
 
     // ── S3-F6 ──────────────────────────────────────────
     @Query(value = """
     SELECT
-        COUNT(*) AS totalRides,
-        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completedRides,
-        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelledRides,
+        COUNT(*)                                                              AS totalRides,
+        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0)  AS completedRides,
+        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0)  AS cancelledRides,
         COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN fare ELSE 0 END), 0) AS totalRevenue,
-        COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN fare END), 0) AS averageFare
+        COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN fare END), 0)       AS averageFare
     FROM rides
     WHERE requested_at BETWEEN :startDate AND :endDate
     """, nativeQuery = true)
@@ -219,3 +192,12 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
 
 }
 
+    // ── Cross-service SQL removed log ──────────────────
+    // REMOVED (S3-F2):  findDriverStatusById      → Feign → driver-service
+    // REMOVED (S3-F4):  setDriverAvailable        → driver-service consumes ride.completed
+    // REMOVED (S3-F4):  createPendingPayment      → payment-service consumes ride.completed
+    // REMOVED (S3-F7):  updateDriverStatus        → driver-service consumes ride.cancelled
+    // REMOVED (S3-F11): findDriverNameById        → Feign → driver-service
+    // REMOVED (S3-F11): findDriverVehicleTypeById → Feign → driver-service
+    // REMOVED (S3-F12): findUserNameById          → Feign → user-service
+}

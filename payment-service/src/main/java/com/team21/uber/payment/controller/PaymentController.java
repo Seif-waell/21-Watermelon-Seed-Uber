@@ -100,7 +100,16 @@ public class PaymentController {
     }
 
     @GetMapping("/user/{userId}/summary")
-    public ResponseEntity<UserPaymentSummaryDTO> userSummary(@PathVariable Long userId){
+    public ResponseEntity<UserPaymentSummaryDTO> userSummary(
+            @PathVariable Long userId,
+            @RequestHeader(value = "X-User-Id", required = false) Long requestingUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String requestingUserRole) {
+
+        if ("RIDER".equals(requestingUserRole) && !userId.equals(requestingUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Access denied: riders can only view their own payment summary");
+        }
+
         return ResponseEntity.ok(paymentService.getUserPaymentSummary(userId));
     }
   
@@ -187,15 +196,15 @@ public class PaymentController {
         return ResponseEntity.ok(paymentService.getUserPaymentTotal(userId, start, end));
     }
 
-    @GetMapping("/analytics/vehicle-type")
-    public ResponseEntity<List<VehicleTypeRevenueDTO>> getRevenueByVehicleType(
-            @RequestParam String startDate,
-            @RequestParam String endDate) {
-        log.info("Received GET /api/payments/analytics/vehicle-type");
-        List<VehicleTypeRevenueDTO> result =
-                paymentAnalyticsService.getRevenueByVehicleType(startDate, endDate);
-        log.info("Returning 200 for GET /api/payments/analytics/vehicle-type");
-        return ResponseEntity.ok(result);
-    }
+//    @GetMapping("/analytics/vehicle-type")
+//    public ResponseEntity<List<VehicleTypeRevenueDTO>> getRevenueByVehicleType(
+//            @RequestParam String startDate,
+//            @RequestParam String endDate) {
+//        log.info("Received GET /api/payments/analytics/vehicle-type");
+//        List<VehicleTypeRevenueDTO> result =
+//                paymentAnalyticsService.getRevenueByVehicleType(startDate, endDate);
+//        log.info("Returning 200 for GET /api/payments/analytics/vehicle-type");
+//        return ResponseEntity.ok(result);
+//    }
 
 }

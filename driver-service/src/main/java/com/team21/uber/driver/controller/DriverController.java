@@ -206,22 +206,12 @@ public class DriverController {
     // ── S2-F8: Verify Driver Document ────────────────────────────
 
     @PutMapping("/{driverId}/documents/{documentId}/verify")
-    public Driver verifyDocument(
+    public ResponseEntity<Void> verifyDocument(
             @PathVariable Long driverId,
             @PathVariable Long documentId,
-            @RequestBody(required = false) Map<String, Object> body) {
-        var auth = org.springframework.security.core.context.SecurityContextHolder
-                .getContext().getAuthentication();
-        Long verifiedBy = null;
-        if (body != null && body.get("verifiedBy") != null) {
-            try { verifiedBy = Long.valueOf(body.get("verifiedBy").toString()); }
-            catch (NumberFormatException ignored) {}
-        }
-        if (verifiedBy == null && auth != null && auth.getPrincipal() instanceof Long uid) {
-            verifiedBy = uid;
-        }
-        if (verifiedBy == null) verifiedBy = 0L;
-        return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
+            @RequestHeader("X-User-Id") Long callerId) {
+        driverService.verifyDriverDocument(driverId, documentId, callerId);
+        return ResponseEntity.ok().build();
     }
 
     // ── S2-F9: Drivers with Expired Documents ────────────────────

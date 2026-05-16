@@ -1,12 +1,13 @@
 package com.team21.uber.driver.service;
 
 import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
-import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
-//import com.team21.uber.driver.client.RideServiceClient;
 import com.team21.uber.contracts.feign.RideServiceClient;
+import com.team21.uber.contracts.feign.UserServiceClient;
+import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
 import com.team21.uber.driver.dto.*;
 
 import com.team21.uber.contracts.dto.RideDTO;
+import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
 import com.team21.uber.driver.messaging.DriverEventPublisher;
 import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
@@ -27,6 +28,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import com.team21.uber.driver.events.EventPublisher;
+import com.team21.uber.contracts.dto.UserDTO;
+import com.team21.uber.contracts.dto.RideDTO;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -51,6 +54,7 @@ public class DriverService {
     private final EventPublisher eventPublisher;
     private final RideServiceClient rideServiceClient;
     private final DriverEventPublisher driverEventPublisher;
+    private final UserServiceClient userServiceClient;
 
     // Self-injected proxy reference so internal calls go through Spring AOP (cache, tx).
     private DriverService self;
@@ -68,7 +72,7 @@ public class DriverService {
                          ElasticsearchHitAdapter elasticsearchHitAdapter,
                          EventPublisher eventPublisher,
                          RideServiceClient rideServiceClient,
-                         DriverEventPublisher driverEventPublisher) {
+                         DriverEventPublisher driverEventPublisher, UserServiceClient userServiceClient) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
@@ -78,6 +82,7 @@ public class DriverService {
         this.eventPublisher = eventPublisher;
         this.rideServiceClient = rideServiceClient;
         this.driverEventPublisher = driverEventPublisher;
+        this.userServiceClient=userServiceClient;
     }
 
     public void publish(String action, Long driverId, Map<String, Object> extra) {
@@ -335,28 +340,32 @@ public class DriverService {
     // ── S2-F12: Driver Performance Dashboard ─────────────────────
     public DriverDashboardDTO getDriverDashboard(Long driverId) {
 
-    Driver driver = driverRepository.findById(driverId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-    List<Object[]> stats = driverRepository.getDriverRideStats(driverId);
-    Object[] row = stats.isEmpty() ? new Object[]{0L, 0.0, 0.0} : stats.get(0);
+        // M3: replace SQL JOIN with Feign call to ride-service
+        DriverRideSummaryDTO summary;
+        try {
+            summary = rideServiceClient.getDriverRideSummary(driverId, null, null);
+        } catch (FeignException.NotFound e) {
+            summary = DriverRideSummaryDTO.empty();
+        } catch (FeignException e) {
+            log.warn("ride-service unavailable for dashboard {}: {}", driverId, e.getMessage());
+            summary = DriverRideSummaryDTO.empty();
+        }
 
-    Long totalRides      = row[0] != null ? ((Number) row[0]).longValue()  : 0L;
-    Double totalEarnings = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
-    Double avgFare       = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+        publish("DASHBOARD_VIEWED", driverId, Map.of());
 
-    publish("DASHBOARD_VIEWED", driverId, Map.of());
-
-    return DriverDashboardDTO.builder()
-            .driverId(driver.getId())
-            .name(driver.getName())
-            .totalRides(totalRides)
-            .totalEarnings(totalEarnings)
-            .averageRideFare(avgFare)
-            .averageRating(driver.getRating())
-            .totalRatings(driver.getTotalRatings())
-            .build();
-}
+        return DriverDashboardDTO.builder()
+                .driverId(driver.getId())
+                .name(driver.getName())
+                .totalRides(summary.totalRides())
+                .totalEarnings(summary.totalEarnings())
+                .averageRideFare(summary.averageFare())
+                .averageRating(driver.getRating())
+                .totalRatings(driver.getTotalRatings())
+                .build();
+    }
 
     private List<DriverSearchResultDTO> fallbackFullTextSearch(
             String query, String vehicleType, String status,
@@ -591,18 +600,10 @@ public class DriverService {
         return saved;
     }
 
-    // ── S2-F8: Verify Driver Document ────────────────────────────
-
     @Transactional
-    public Driver verifyDriverDocument(Long driverId, Long documentId, Long verifiedBy) {
-        // RBAC first — rider trying to verify must get 403 even if doc invalid
-        if (verifiedBy != null && verifiedBy > 0) {
-            String role = driverRepository.getUserRole(verifiedBy);
-            if (role != null && !role.equals("ADMIN")) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "User is not admin");
-            }
-        }
+    public void verifyDriverDocument(Long driverId, Long documentId, Long callerId) {
 
+        // Local validations FIRST (no Feign call needed)
         Driver driver = driverRepository.findById(driverId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
@@ -616,16 +617,30 @@ public class DriverService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Document is expired");
         }
 
+        // Feign call AFTER local validations pass
+        try {
+            UserDTO caller = userServiceClient.getUser(callerId);
+            if (!caller.role().equals("ADMIN")) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier is not an admin");
+            }
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Verifier user not found");
+        } catch (FeignException e) {
+            log.warn("user-service unavailable for caller {}: {}", callerId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "User service unavailable");
+        }
+
+        // Update document
         document.setVerified(true);
         Map<String, Object> metadata = document.getMetadata();
         if (metadata == null) metadata = new HashMap<>();
         metadata.put("verifiedAt", LocalDateTime.now().toString());
-        metadata.put("verifiedBy", verifiedBy);
+        metadata.put("verifiedBy", callerId);
         document.setMetadata(metadata);
         driverDocumentRepository.save(document);
-        publish("DOCUMENT_VERIFIED", driverId, Map.of("documentId", String.valueOf(documentId)));
 
-        return driver;
+        // Publish RabbitMQ event
+        driverEventPublisher.publishDocumentVerified(driverId, documentId, callerId);
     }
     // ── S2-F9: Drivers with Expired Documents ────────────────────
 

@@ -1,6 +1,8 @@
 package com.team21.uber.ride.service;
 
 import java.time.LocalDate;
+
+import com.team21.uber.contracts.events.RideCancelledEvent;
 import com.team21.uber.ride.dto.AddStopRequest;
 import com.team21.uber.ride.dto.RideAnalyticsDTO;
 import com.team21.uber.ride.dto.FareEstimateDTO;
@@ -18,8 +20,10 @@ import com.team21.uber.ride.messaging.RideEventPublisher;
 import com.team21.uber.contracts.dto.DriverDTO;
 import com.team21.uber.contracts.dto.UserDTO;
 import com.team21.uber.contracts.events.RidePlacedEvent;
+import com.team21.uber.contracts.events.RideCompletedEvent;
 import com.team21.uber.contracts.feign.DriverServiceClient;
 import com.team21.uber.contracts.feign.UserServiceClient;
+import com.team21.uber.contracts.feign.LocationServiceClient;
 import org.springframework.data.neo4j.core.Neo4jClient;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Session;
@@ -58,6 +62,7 @@ public class RideService {
     private final DriverServiceClient driverServiceClient;
     private final RideEventPublisher rideEventPublisher;
     private final UserServiceClient userServiceClient;
+    private final LocationServiceClient locationServiceClient;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -70,7 +75,8 @@ public class RideService {
                        org.springframework.beans.factory.ObjectProvider<Driver> neo4jDriverProvider,
                        DriverServiceClient driverServiceClient,
                        RideEventPublisher rideEventPublisher,
-                       UserServiceClient userServiceClient) {
+                       UserServiceClient userServiceClient,
+                       LocationServiceClient locationServiceClient) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
@@ -80,13 +86,12 @@ public class RideService {
         this.driverServiceClient = driverServiceClient;
         this.rideEventPublisher = rideEventPublisher;
         this.userServiceClient = userServiceClient;
+        this.locationServiceClient = locationServiceClient;
 
-        // Register the GoF Observer
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
         registerObserver(logger);
     }
 
-    // --- Observer pattern methods ---
     public void registerObserver(EntityObserver observer) {
         observers.add(observer);
     }
@@ -137,7 +142,7 @@ public class RideService {
                 .toList();
     }
 
-    // ── S3-F2: Assign Driver (M3 refactored — Feign + RabbitMQ) ──────────
+    // ── S3-F2: Assign Driver (Feign + RabbitMQ) ──────────
     @Transactional
     public Ride assignDriver(Long rideId, Long driverId) {
         Ride ride = rideRepository.findById(rideId)
@@ -151,9 +156,7 @@ public class RideService {
         try {
             log.info("Calling DriverServiceClient.getDriver with driverId={}", driverId);
             driver = driverServiceClient.getDriver(driverId);
-            log.info("DriverServiceClient.getDriver returned driver id={}, status={}", driver.id(), driver.status());
         } catch (FeignException.NotFound e) {
-            log.warn("Driver not found via Feign for driverId={}", driverId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         } catch (FeignException e) {
             log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
@@ -213,28 +216,103 @@ public class RideService {
                 surgeMultiplier);
     }
 
-    // S3-F4
+    // ── S3-F4: Complete Ride (M3 refactored — three Feign pre-checks + publish ride.completed) ──
     @Transactional
     public Ride completeRide(Long id) {
+        // 1. Find ride → 404 if not found
         Ride ride = rideRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // 2. Validate status = IN_PROGRESS → 400 if not
         if (ride.getStatus() != RideStatus.IN_PROGRESS) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Ride must be IN_PROGRESS to complete. Current status: " + ride.getStatus());
         }
-        ride.setStatus(RideStatus.COMPLETED);
-        ride.setCompletedAt(LocalDateTime.now());
+
+        Long userId = ride.getUserId();
+        Long driverId = ride.getDriverId();
+
+        if (driverId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride has no assigned driver — cannot complete");
+        }
+
+        // 3. Calculate fare if unset (local — uses M1 surge-pricing formula, no cross-service call)
         if (ride.getFare() == null) {
             double distance = Math.sqrt(
                     Math.pow(ride.getDropoffLatitude() - ride.getPickupLatitude(), 2) +
                             Math.pow(ride.getDropoffLongitude() - ride.getPickupLongitude(), 2)) * 111;
             ride.setFare(Math.round(15.0 * distance * 100.0) / 100.0);
         }
-        Ride saved = rideRepository.save(ride);
-        if (saved.getDriverId() != null) {
-            rideRepository.setDriverAvailable(saved.getDriverId());
+
+        // 4a. Pre-saga check #1 — Feign → user-service: status must be ACTIVE
+        log.info("S3-F4 pre-check #1: Calling UserServiceClient.getUser with userId={}", userId);
+        UserDTO userDTO;
+        try {
+            userDTO = userServiceClient.getUser(userId);
+            log.info("UserServiceClient.getUser returned status={}", userDTO.status());
+        } catch (FeignException.NotFound e) {
+            log.warn("S3-F4 pre-check failed: user {} not found", userId);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User not found");
+        } catch (FeignException e) {
+            log.error("Feign call to user-service failed for userId={}: {}", userId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
         }
-        rideRepository.createPendingPayment(saved.getId(), saved.getUserId(), saved.getFare());
+        if (!"ACTIVE".equalsIgnoreCase(userDTO.status())) {
+            log.warn("S3-F4 pre-check failed: user {} status={}, expected ACTIVE", userId, userDTO.status());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "User is not active (status=" + userDTO.status() + ")");
+        }
+
+        // 4b. Pre-saga check #2 — Feign → driver-service: status must be BUSY
+        log.info("S3-F4 pre-check #2: Calling DriverServiceClient.getDriver with driverId={}", driverId);
+        DriverDTO driverDTO;
+        try {
+            driverDTO = driverServiceClient.getDriver(driverId);
+            log.info("DriverServiceClient.getDriver returned status={}", driverDTO.status());
+        } catch (FeignException.NotFound e) {
+            log.warn("S3-F4 pre-check failed: driver {} not found", driverId);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver not found");
+        } catch (FeignException e) {
+            log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Driver service temporarily unavailable");
+        }
+        if (!"BUSY".equalsIgnoreCase(driverDTO.status())) {
+            log.warn("S3-F4 pre-check failed: driver {} status={}, expected BUSY", driverId, driverDTO.status());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Driver is not active for this ride (status=" + driverDTO.status() + ")");
+        }
+
+        // 4c. Pre-saga check #3 — Feign → location-service: must have recent GPS ping
+        log.info("S3-F4 pre-check #3: Calling LocationServiceClient.getRecentLocationForDriver with driverId={}", driverId);
+        try {
+            locationServiceClient.getRecentLocationForDriver(driverId);
+            log.info("LocationServiceClient confirmed recent ping for driverId={}", driverId);
+        } catch (FeignException.NotFound e) {
+            log.warn("S3-F4 pre-check failed: no recent location ping for driver {}", driverId);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Driver not actively tracked (no recent GPS ping)");
+        } catch (FeignException e) {
+            log.error("Feign call to location-service failed for driverId={}: {}", driverId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Location service temporarily unavailable");
+        }
+
+        // 5. All pre-checks passed — mark ride COMPLETED, save
+        ride.setStatus(RideStatus.COMPLETED);
+        ride.setCompletedAt(LocalDateTime.now());
+        Ride saved = rideRepository.save(ride);
+        log.info("Ride {} marked COMPLETED, fare={}", saved.getId(), saved.getFare());
+
+        // 6. Publish ride.completed event — payment-service creates PENDING payment,
+        //    driver-service flips driver to AVAILABLE, location-service/user-service log
+        rideEventPublisher.publishRideCompleted(
+                new RideCompletedEvent(saved.getId(), userId, driverId, saved.getFare())
+        );
+
+        // 7. Return the updated ride
         return saved;
     }
 
@@ -272,17 +350,26 @@ public class RideService {
     // S3-F7
     @Transactional
     public void cancelRide(Long id) {
+        // 1. Find ride → 404 if not found
         Ride ride = rideRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+        // 2. Validate status IN (REQUESTED, ACCEPTED) → 400 if not
         if (ride.getStatus() != RideStatus.REQUESTED && ride.getStatus() != RideStatus.ACCEPTED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Only REQUESTED or ACCEPTED rides can be cancelled");
+                    "Only REQUESTED or ACCEPTED rides can be cancelled. Current status: " + ride.getStatus());
         }
+
+        // 3. Set ride status = CANCELLED, save
         ride.setStatus(RideStatus.CANCELLED);
-        if (ride.getDriverId() != null) {
-            rideRepository.updateDriverStatus(ride.getDriverId(), "AVAILABLE");
-        }
-        rideRepository.save(ride);
+        Ride saved = rideRepository.save(ride);
+        log.info("S3-F7: Ride {} marked CANCELLED", id);
+
+        // 4. Publish ride.cancelled — driver-service and payment-service consume and update their own DBs
+        rideEventPublisher.publishRideCancelled(
+                new RideCancelledEvent(saved.getId(), saved.getUserId(), saved.getDriverId(), "user_requested")
+        );
+        log.info("S3-F7: Published ride.cancelled for ride {} reason=user_requested", id);
     }
 
     // S3-F8
@@ -340,13 +427,11 @@ public class RideService {
                 completedStops);
     }
 
-    // ── S3-F11: Record User-Driver Riding Pattern (M3 refactored — Feign) ──
+    // ── S3-F11: Record User-Driver Riding Pattern ──
     public Map<String, Object> recordInteraction(Long rideId) {
-        // b) Find ride by ID in PostgreSQL
         Ride ride = rideRepository.findById(rideId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
 
-        // c) Verify ride status is COMPLETED
         if (ride.getStatus() != RideStatus.COMPLETED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Only COMPLETED rides can record interactions. Current status: " + ride.getStatus());
@@ -355,12 +440,16 @@ public class RideService {
         Long userId = ride.getUserId();
         Long driverId = ride.getDriverId();
 
+        if (driverId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride has no assigned driver — cannot record interaction");
+        }
+
         Driver idempDriver = neo4jDriverProvider.getIfAvailable();
         if (idempDriver == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Neo4j unavailable");
         }
 
-        // d) Idempotency check — uses Neo4j only, no PG mutation
         boolean alreadyRecorded = false;
         long currentCount = 0L;
         try (Session session = idempDriver.session()) {
@@ -383,14 +472,11 @@ public class RideService {
             return result;
         }
 
-        // e) M3 change: Replace native SQL with Feign calls to user-service and driver-service
         log.info("Calling UserServiceClient.getUser with userId={}", userId);
         UserDTO userDTO;
         try {
             userDTO = userServiceClient.getUser(userId);
-            log.info("UserServiceClient.getUser returned name={}", userDTO.name());
         } catch (FeignException.NotFound e) {
-            log.warn("User not found via Feign for userId={}", userId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
         } catch (FeignException e) {
             log.error("Feign call to user-service failed for userId={}: {}", userId, e.getMessage());
@@ -402,9 +488,7 @@ public class RideService {
         DriverDTO driverDTO;
         try {
             driverDTO = driverServiceClient.getDriver(driverId);
-            log.info("DriverServiceClient.getDriver returned name={}", driverDTO.name());
         } catch (FeignException.NotFound e) {
-            log.warn("Driver not found via Feign for driverId={}", driverId);
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
         } catch (FeignException e) {
             log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
@@ -418,10 +502,6 @@ public class RideService {
                 ? (String) driverDTO.vehicleDetails().getOrDefault("vehicleType", "UNKNOWN")
                 : "UNKNOWN";
 
-        log.info("recordInteraction resolved userId={} userName={} driverId={} driverName={} vehicleType={}",
-                userId, userName, driverId, driverName, vehicleType);
-
-        // f) Merge nodes and relationship in Neo4j (raw Bolt Driver)
         int rideCount = 1;
         Driver driver = neo4jDriverProvider.getIfAvailable();
         if (driver == null) {
@@ -460,7 +540,6 @@ public class RideService {
                     "Neo4j write failed: " + ex.getMessage());
         }
 
-        // g) Log INTERACTION_RECORDED to MongoDB via Observer (non-idempotent path only)
         Map<String, Object> eventPayload = new HashMap<>();
         eventPayload.put("rideId", rideId);
         Map<String, Object> details = new HashMap<>();
@@ -471,10 +550,8 @@ public class RideService {
         eventPayload.put("details", details);
         notifyObservers("INTERACTION_RECORDED", eventPayload);
 
-        // Invalidate S3-F12 recommendation cache (wildcard per §4.4.4)
         cacheService.evictByPattern("ride-service::S3-F12::*");
 
-        // h) Return 200 with confirmation
         Map<String, Object> resultMap = new HashMap<>();
         resultMap.put("message", "Interaction recorded successfully");
         resultMap.put("rideId", rideId);
@@ -484,29 +561,25 @@ public class RideService {
         return resultMap;
     }
 
-    // Used by S3-F12 controller for user existence check (still local SQL until S3-F12 is refactored)
-    public String findUserName(Long userId) {
-        try { return rideRepository.findUserNameById(userId); }
-        catch (Exception e) { return null; }
-    }
-
-    public boolean userNodeExists(Long userId) {
-        Driver d = neo4jDriverProvider.getIfAvailable();
-        if (d == null) return false;
-        try (Session s = d.session()) {
-            Result r = s.run("MATCH (u:User {userId: $userId}) RETURN count(u) > 0 AS exists",
-                    Map.of("userId", userId));
-            if (r.hasNext()) return r.next().get("exists").asBoolean(false);
-            return false;
-        } catch (Exception e) { return false; }
-    }
-
-    // S3-F12: recommendations via Neo4j collaborative filtering
+    // ── S3-F12: Recommendations ──
     public List<Map<String, Object>> getRecommendations(Long userId, int limit) {
+        log.info("Calling UserServiceClient.getUser for recommendations userId={}", userId);
+        try {
+            userServiceClient.getUser(userId);
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found: " + userId);
+        } catch (FeignException e) {
+            log.error("Feign call to user-service failed for userId={}: {}", userId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "User service temporarily unavailable");
+        }
+
         Neo4jClient neo4j = neo4jClientProvider.getIfAvailable();
         if (neo4j == null) {
             return new ArrayList<>();
         }
+
+        List<Map<String, Object>> candidates;
         try {
             java.util.Collection<Map<String, Object>> rows = neo4j.query(
                             "MATCH (u:User {userId: $userId})-[:RODE_WITH]->(d:Driver) " +
@@ -517,28 +590,53 @@ public class RideService {
                                     "MATCH (other)-[r2:RODE_WITH]->(rec:Driver) " +
                                     "WHERE NOT rec.driverId IN userDrivers " +
                                     "WITH rec, sum(r2.rideCount) AS score " +
-                                    "RETURN rec.driverId AS driverId, rec.name AS name, rec.vehicleType AS vehicleType, score " +
+                                    "RETURN rec.driverId AS driverId, score " +
                                     "ORDER BY score DESC LIMIT $limit")
                     .bind(userId).to("userId")
-                    .bind((long) limit).to("limit")
+                    .bind((long) Math.min(limit, 100)).to("limit")
                     .fetch()
                     .all();
-            List<Map<String, Object>> out = new ArrayList<>();
-            for (Map<String, Object> row : rows) {
-                Map<String, Object> dto = new HashMap<>();
-                Object did = row.get("driverId");
-                dto.put("driverId", did instanceof Number n ? n.longValue() : did);
-                dto.put("name", row.get("name"));
-                dto.put("vehicleType", row.get("vehicleType"));
-                Object sc = row.get("score");
-                dto.put("score", sc instanceof Number n ? n.longValue() : 0L);
-                out.add(dto);
-            }
-            return out;
+            candidates = new ArrayList<>(rows);
         } catch (Exception ex) {
             log.warn("Recommendations Neo4j query failed for user={}: {}", userId, ex.toString());
             return new ArrayList<>();
         }
+
+        List<Map<String, Object>> enriched = new ArrayList<>();
+        for (Map<String, Object> candidate : candidates) {
+            Object did = candidate.get("driverId");
+            Long candidateDriverId = (did instanceof Number n) ? n.longValue() : null;
+            if (candidateDriverId == null) continue;
+
+            Object sc = candidate.get("score");
+            long score = (sc instanceof Number n) ? n.longValue() : 0L;
+
+            try {
+                DriverDTO driverDTO = driverServiceClient.getDriver(candidateDriverId);
+                String vehicleType = (driverDTO.vehicleDetails() != null)
+                        ? (String) driverDTO.vehicleDetails().getOrDefault("vehicleType", "UNKNOWN")
+                        : "UNKNOWN";
+
+                Map<String, Object> dto = new HashMap<>();
+                dto.put("driverId", candidateDriverId);
+                dto.put("name", driverDTO.name());
+                dto.put("vehicleType", vehicleType);
+                dto.put("score", score);
+                enriched.add(dto);
+            } catch (FeignException.NotFound e) {
+                log.warn("Driver {} no longer exists in driver-service, skipping recommendation", candidateDriverId);
+            } catch (FeignException e) {
+                log.warn("driver-service unavailable for driverId={}: {}", candidateDriverId, e.getMessage());
+                Map<String, Object> dto = new HashMap<>();
+                dto.put("driverId", candidateDriverId);
+                dto.put("name", "Unknown");
+                dto.put("vehicleType", "UNKNOWN");
+                dto.put("score", score);
+                enriched.add(dto);
+            }
+        }
+
+        return enriched;
     }
 
     // ── Ride CRUD ──────────────────────────────────────────
