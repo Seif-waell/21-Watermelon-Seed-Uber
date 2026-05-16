@@ -38,23 +38,7 @@ services:
       retries: 30
       start_period: 120s
 
-  rabbitmq:
-    image: rabbitmq:3-management
-    container_name: uber-rabbitmq
-    ports:
-      - "5672:5672"     # AMQP
-      - "15672:15672"   # Management UI → http://localhost:15672 (guest/guest)
-    environment:
-      RABBITMQ_DEFAULT_USER: guest
-      RABBITMQ_DEFAULT_PASS: guest
-    volumes:
-      - rabbitmq-data:/var/lib/rabbitmq
-    healthcheck:
-      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
-      interval: 10s
-      timeout: 10s
-      retries: 10
-      start_period: 30s
+
 
   mongo:
     image: mongo:latest
@@ -143,20 +127,6 @@ services:
       timeout: 10s
       retries: 10
       start_period: 60s
-#  rabbitmq:
-#    image: rabbitmq:3-management
-#    container_name: uber-rabbitmq
-#    ports:
-#      - "5672:5672"
-#      - "15672:15672"
-#    environment:
-#      RABBITMQ_DEFAULT_USER: guest
-#      RABBITMQ_DEFAULT_PASS: guest
-#    healthcheck:
-#      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-#      interval: 10s
-#      timeout: 5s
-#      retries: 5
 
   user-service:
     build: ./user-service
@@ -242,8 +212,8 @@ services:
         condition: service_healthy
       neo4j:
         condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
+#      rabbitmq:
+#        condition: service_healthy
 
   location-service:
     build: ./location-service
@@ -336,5 +306,4 @@ volumes:
   es-data:
   neo4j-data:
   cassandra-data:
-  rabbitmq-data:
   payment-pgdata:
