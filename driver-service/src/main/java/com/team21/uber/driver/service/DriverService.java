@@ -1,9 +1,12 @@
 package com.team21.uber.driver.service;
 
+import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
 import com.team21.uber.contracts.feign.RideServiceClient;
 import com.team21.uber.contracts.feign.UserServiceClient;
 import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
 import com.team21.uber.driver.dto.*;
+
+import com.team21.uber.contracts.dto.RideDTO;
 import com.team21.uber.driver.messaging.DriverEventPublisher;
 import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
@@ -415,6 +418,19 @@ public class DriverService {
 
         List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
         Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+        
+        // M3: Replace native SQL with Feign call to ride-service
+        String start = startDate != null ? startDate.toLocalDate().toString() : null;
+        String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
+
+         DriverRideSummaryDTO summary;
+        try {
+            summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
+        } catch (FeignException.NotFound e) {
+            summary = DriverRideSummaryDTO.empty();
+        } catch (Exception e) {
+            log.warn("Feign call to ride-service failed for getDriverEarnings({}), falling back to local query: {}",
+                    driverId, e.getMessage());
 
         // return new DriverEarningsDTO(
         //         driver.getId(),
@@ -432,6 +448,14 @@ public class DriverService {
         .averageEarningsPerRide(((Number) result[2]).doubleValue())
         .build();
     }
+    return DriverEarningsDTO.builder()
+            .driverId(driver.getId())
+            .driverName(driver.getName())
+            .totalRides(summary.totalRides())
+            .totalEarnings(summary.totalEarnings())
+            .averageEarningsPerRide(summary.averageFare())
+            .build();
+}
 
     // ── S2-F4: Update Driver Availability ───────────────────────
 
@@ -567,7 +591,7 @@ public class DriverService {
         publish("RATING_RECORDED", saved.getId(), Map.of());
         // M3: publish driver.rated to driver.events exchange
         driverEventPublisher.publishDriverRated(
-                saved.getId(), request.getRideId(), request.getRating().doubleValue(), null); //added .doublevalue to unblock testing (needs fixing)
+                saved.getId(), request.getRideId(), Double.valueOf(request.getRating()), null);
         return saved;
     }
 
