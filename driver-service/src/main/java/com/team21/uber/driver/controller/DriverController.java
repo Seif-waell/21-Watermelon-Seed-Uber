@@ -28,6 +28,14 @@ public class DriverController {
         return ResponseEntity.ok("OK");
     }
 
+    // ── Availability endpoint (called by ride-service via Feign) ──
+
+    @GetMapping("/{id}/availability")
+    public ResponseEntity<DriverAvailabilityDTO> getDriverAvailability(@PathVariable Long id) {
+        Driver driver = driverService.getDriverByIdOrThrow(id);
+        return ResponseEntity.ok(new DriverAvailabilityDTO(driver.getId(), driver.getStatus()));
+    }
+
     // ── CRUD ─────────────────────────────────────────────────────
 
     @PostMapping
@@ -190,13 +198,7 @@ public class DriverController {
         if (request.getRating() < 1 || request.getRating() > 5) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Rating must be between 1 and 5");
         }
-        if (!driverService.rideExists(request.getRideId())) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Ride not found");
-        }
-        if (!driverService.isCompletedRideForDriver(request.getRideId(), id)) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body("Ride must belong to this driver and be COMPLETED");
-        }
+        // M3: ride validation now handled inside rateDriver() via Feign → ride-service
         driverService.rateDriver(optionalDriver.get(), request);
         return ResponseEntity.ok().build();
     }
@@ -204,22 +206,12 @@ public class DriverController {
     // ── S2-F8: Verify Driver Document ────────────────────────────
 
     @PutMapping("/{driverId}/documents/{documentId}/verify")
-    public Driver verifyDocument(
+    public ResponseEntity<Void> verifyDocument(
             @PathVariable Long driverId,
             @PathVariable Long documentId,
-            @RequestBody(required = false) Map<String, Object> body) {
-        var auth = org.springframework.security.core.context.SecurityContextHolder
-                .getContext().getAuthentication();
-        Long verifiedBy = null;
-        if (body != null && body.get("verifiedBy") != null) {
-            try { verifiedBy = Long.valueOf(body.get("verifiedBy").toString()); }
-            catch (NumberFormatException ignored) {}
-        }
-        if (verifiedBy == null && auth != null && auth.getPrincipal() instanceof Long uid) {
-            verifiedBy = uid;
-        }
-        if (verifiedBy == null) verifiedBy = 0L;
-        return driverService.verifyDriverDocument(driverId, documentId, verifiedBy);
+            @RequestHeader("X-User-Id") Long callerId) {
+        driverService.verifyDriverDocument(driverId, documentId, callerId);
+        return ResponseEntity.ok().build();
     }
 
     // ── S2-F9: Drivers with Expired Documents ────────────────────
