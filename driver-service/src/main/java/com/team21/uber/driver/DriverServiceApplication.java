@@ -5,8 +5,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 
-@SpringBootApplication
-@EnableFeignClients
+@SpringBootApplication(scanBasePackages = "com.team21.uber")
+@EnableFeignClients(basePackages = "com.team21.uber")
 public class DriverServiceApplication {
 
     public static void main(String[] args) {
