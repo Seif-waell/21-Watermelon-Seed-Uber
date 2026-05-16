@@ -7,6 +7,7 @@ import com.team21.uber.driver.adapter.ElasticsearchHitAdapter;
 import com.team21.uber.driver.dto.*;
 
 import com.team21.uber.contracts.dto.RideDTO;
+import com.team21.uber.contracts.dto.DriverRideSummaryDTO;
 import com.team21.uber.driver.messaging.DriverEventPublisher;
 import com.team21.uber.driver.model.*;
 import com.team21.uber.driver.repository.DriverDocumentRepository;
@@ -339,28 +340,32 @@ public class DriverService {
     // ── S2-F12: Driver Performance Dashboard ─────────────────────
     public DriverDashboardDTO getDriverDashboard(Long driverId) {
 
-    Driver driver = driverRepository.findById(driverId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-    List<Object[]> stats = driverRepository.getDriverRideStats(driverId);
-    Object[] row = stats.isEmpty() ? new Object[]{0L, 0.0, 0.0} : stats.get(0);
+        // M3: replace SQL JOIN with Feign call to ride-service
+        DriverRideSummaryDTO summary;
+        try {
+            summary = rideServiceClient.getDriverRideSummary(driverId, null, null);
+        } catch (FeignException.NotFound e) {
+            summary = DriverRideSummaryDTO.empty();
+        } catch (FeignException e) {
+            log.warn("ride-service unavailable for dashboard {}: {}", driverId, e.getMessage());
+            summary = DriverRideSummaryDTO.empty();
+        }
 
-    Long totalRides      = row[0] != null ? ((Number) row[0]).longValue()  : 0L;
-    Double totalEarnings = row[1] != null ? ((Number) row[1]).doubleValue() : 0.0;
-    Double avgFare       = row[2] != null ? ((Number) row[2]).doubleValue() : 0.0;
+        publish("DASHBOARD_VIEWED", driverId, Map.of());
 
-    publish("DASHBOARD_VIEWED", driverId, Map.of());
-
-    return DriverDashboardDTO.builder()
-            .driverId(driver.getId())
-            .name(driver.getName())
-            .totalRides(totalRides)
-            .totalEarnings(totalEarnings)
-            .averageRideFare(avgFare)
-            .averageRating(driver.getRating())
-            .totalRatings(driver.getTotalRatings())
-            .build();
-}
+        return DriverDashboardDTO.builder()
+                .driverId(driver.getId())
+                .name(driver.getName())
+                .totalRides(summary.totalRides())
+                .totalEarnings(summary.totalEarnings())
+                .averageRideFare(summary.averageFare())
+                .averageRating(driver.getRating())
+                .totalRatings(driver.getTotalRatings())
+                .build();
+    }
 
     private List<DriverSearchResultDTO> fallbackFullTextSearch(
             String query, String vehicleType, String status,
