@@ -124,5 +124,11 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("start") LocalDateTime start,
             @Param("end") LocalDateTime end);
 
+    boolean existsByRideId(Long rideId);
+
+    @Query("SELECT p FROM Payment p WHERE p.rideId = :rideId AND p.status IN :statuses")
+    Optional<Payment> findByRideIdAndStatusIn(
+            @Param("rideId") Long rideId,
+            @Param("statuses") List<PaymentStatus> statuses);
 
 }
