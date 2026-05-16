@@ -2,11 +2,13 @@ package com.team21.uber.payment.controller;
 
 import com.team21.uber.payment.dto.*;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
+import com.team21.uber.payment.messaging.publishers.PaymentEventPublisher;
 import com.team21.uber.payment.service.CouponService;
 import com.team21.uber.payment.dto.PaymentRequestDTO;
 import com.team21.uber.payment.dto.RevenueReportDTO;
 import com.team21.uber.payment.dto.PaymentDetailsDTO;
 import com.team21.uber.payment.dto.UserPaymentSummaryDTO;
+import com.team21.uber.payment.service.PaymentAnalyticsService;
 import com.team21.uber.payment.service.PaymentMethodBreakdownService;
 import com.team21.uber.payment.service.PaymentService;
 import com.team21.uber.payment.model.Payment;
@@ -30,11 +32,14 @@ public class PaymentController {
     private final PaymentService paymentService;
     private final CouponService couponService;
     private final PaymentMethodBreakdownService paymentMethodBreakdownService;
+    private final PaymentAnalyticsService paymentAnalyticsService;
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PaymentEventPublisher.class);
 
-    public PaymentController(PaymentService paymentService, CouponService couponService, PaymentMethodBreakdownService paymentMethodBreakdownService) {
+    public PaymentController(PaymentService paymentService, CouponService couponService, PaymentMethodBreakdownService paymentMethodBreakdownService, PaymentAnalyticsService paymentAnalyticsService) {
         this.paymentService = paymentService;
         this.couponService = couponService;
         this.paymentMethodBreakdownService = paymentMethodBreakdownService;
+        this.paymentAnalyticsService = paymentAnalyticsService;
     }
 
     @PostMapping
@@ -180,6 +185,17 @@ public class PaymentController {
         LocalDateTime start = parseDateTime(startDate, LocalTime.MIN);
         LocalDateTime end   = parseDateTime(endDate,   LocalTime.MAX);
         return ResponseEntity.ok(paymentService.getUserPaymentTotal(userId, start, end));
+    }
+
+    @GetMapping("/analytics/vehicle-type")
+    public ResponseEntity<List<VehicleTypeRevenueDTO>> getRevenueByVehicleType(
+            @RequestParam String startDate,
+            @RequestParam String endDate) {
+        log.info("Received GET /api/payments/analytics/vehicle-type");
+        List<VehicleTypeRevenueDTO> result =
+                paymentAnalyticsService.getRevenueByVehicleType(startDate, endDate);
+        log.info("Returning 200 for GET /api/payments/analytics/vehicle-type");
+        return ResponseEntity.ok(result);
     }
 
 }

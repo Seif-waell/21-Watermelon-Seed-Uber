@@ -2,6 +2,7 @@ package com.team21.uber.payment.repository;
 
 import com.team21.uber.payment.model.Payment;
 import com.team21.uber.payment.model.PaymentStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -132,5 +133,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("statuses") List<PaymentStatus> statuses);
 
     Optional<Payment> findByRideIdAndStatus(Long rideId, PaymentStatus status);
+
+    @Query("SELECT p FROM Payment p WHERE p.status = 'COMPLETED' " +
+            "AND p.createdAt >= :start AND p.createdAt < :end")
+    List<Payment> findCompletedInDateRange(
+            @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end,
+            Pageable pageable);
 
 }
