@@ -25,8 +25,14 @@ spring:
           predicates:
             - Path=/api/payments/**
 
+jwt:
+  secret: ${JWT_SECRET:bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u}
+
 server:
   port: 8080
 
-jwt:
-  secret: ${JWT_SECRET}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "health,info"

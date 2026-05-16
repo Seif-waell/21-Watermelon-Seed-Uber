@@ -15,7 +15,7 @@
         <module>ride-service</module>
         <module>location-service</module>
         <module>payment-service</module>
-        <module>api-gateway</module>  <!-- ADD THIS -->
+        <module>api-gateway</module>
 
     </modules>
     <dependencyManagement>
