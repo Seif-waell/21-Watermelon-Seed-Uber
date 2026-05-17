@@ -10,7 +10,7 @@ spring:
     name: payment-service
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5436/uberdb-payments}
+    url: jdbc:postgresql://payment-postgres:5432/uberdb-payments
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
 
@@ -33,8 +33,9 @@ spring:
   mongodb:
     uri: ${SPRING_DATA_MONGODB_URI:mongodb://root:rootpass@localhost:27017/ubermongo?authSource=admin}
 
+
   rabbitmq:
-    host: ${SPRING_RABBITMQ_HOST:localhost}
+    host: rabbitmq
     port: 5672
     username: guest
     password: guest
@@ -46,22 +47,57 @@ spring:
           enabled: true
           initial-interval: 1000
           max-attempts: 3
+#  rabbitmq:
+#    host: ${SPRING_RABBITMQ_HOST:localhost}
+#    port: 5672
+#    username: guest
+#    password: guest
+#    listener:
+#      simple:
+#        acknowledge-mode: auto
+#        default-requeue-rejected: false
+#        retry:
+#          enabled: true
+#          initial-interval: 1000
+#          max-attempts: 3
 
 server:
   port: 8080
 
+#feign:
+#  user-service:
+#    url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
+#  driver-service:
+#    url: ${FEIGN_DRIVER_SERVICE_URL:http://localhost:8082}
+#  ride-service:
+#    url: http://ride-service:8080
+#  payment-service:
+#    url: http://payment-service:8080
+#  location-service:
+#    url: http://location-service:8080
+
 feign:
   user-service:
-    url: ${FEIGN_USER_SERVICE_URL:http://localhost:8081}
+    url: http://user-service:8080
   driver-service:
-    url: ${FEIGN_DRIVER_SERVICE_URL:http://localhost:8082}
+    url: http://driver-service:8080
   ride-service:
-
     url: http://ride-service:8080
-  payment-service:
-    url: http://payment-service:8080
   location-service:
     url: http://location-service:8080
+  payment-service:
+    url: http://payment-service:8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "prometheus,health,info"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
 
 
 jwt:

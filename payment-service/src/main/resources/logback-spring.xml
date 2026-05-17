@@ -5,18 +5,21 @@
         </http>
         <format>
             <label>
-                <pattern>app=uber,service=payment-service,level=%level,env=k8s</pattern>
+                <pattern>app=uber,service=${spring.application.name},level=%level,env=k8s</pattern>
             </label>
             <message>
                 <pattern>
                     {
                     "timestamp": "%d{ISO8601}",
                     "level": "%level",
-                    "service": "payment-service",
+                    "service": "${spring.application.name}",
                     "thread": "%thread",
                     "logger": "%logger{36}",
                     "correlationId": "%X{correlationId:-}",
                     "userId": "%X{userId:-}",
+                    "rideId": "%X{rideId:-}",
+                    "paymentId": "%X{paymentId:-}",
+                    "routingKey": "%X{routingKey:-}",
                     "message": "%msg"
                     }
                 </pattern>

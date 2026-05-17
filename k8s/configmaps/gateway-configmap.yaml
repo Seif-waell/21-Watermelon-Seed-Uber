@@ -35,3 +35,22 @@ data:
       port: 8080
     jwt:
       secret: ${JWT_SECRET}
+
+# If it didnt work try
+#
+#apiVersion: v1
+#kind: ConfigMap
+#metadata:
+#  name: gateway-configmap
+#  namespace: uber
+#data:
+#  # Spring Cloud Gateway routes — all services are ClusterIP reachable by name
+#  SPRING_CLOUD_GATEWAY_ROUTES_USER: http://user-service:8080
+#  SPRING_CLOUD_GATEWAY_ROUTES_DRIVER: http://driver-service:8080
+#  SPRING_CLOUD_GATEWAY_ROUTES_RIDE: http://ride-service:8080
+#  SPRING_CLOUD_GATEWAY_ROUTES_LOCATION: http://location-service:8080
+#  SPRING_CLOUD_GATEWAY_ROUTES_PAYMENT: http://payment-service:8080
+#  JWT_SECRET: bXlTdXBlclNlY3JldEtleUZvckp3dEF1dGhlbnRpY2F0aW9u
+#  SERVER_PORT: "8080"
+
+#

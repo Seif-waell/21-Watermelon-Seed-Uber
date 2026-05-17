@@ -15,17 +15,52 @@ spec:
         app: payment-postgres
     spec:
       containers:
-        - name: payment-postgres
+        - name: postgres
           image: postgres:17
           ports:
             - containerPort: 5432
-          envFrom:
-            - secretRef:
-                name: payment-postgres-secret
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: payment-postgres-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: payment-postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: payment-postgres-secret
+                  key: POSTGRES_DB
+          resources:
+            limits:
+              memory: 512Mi
+            requests:
+              memory: 256Mi
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
           volumeMounts:
-            - name: payment-postgres-storage
+            - name: data
               mountPath: /var/lib/postgresql/data
-      volumes:
-        - name: payment-postgres-storage
-          persistentVolumeClaim:
-            claimName: payment-postgres-pvc
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 1Gi
