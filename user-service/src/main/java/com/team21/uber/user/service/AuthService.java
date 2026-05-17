@@ -43,7 +43,7 @@ public class AuthService {
     public AuthResponse register(RegisterRequest req) {
         // [S1-F10-a] Validate all four fields — 400 if any blank
         if (isBlank(req.getName()) || isBlank(req.getEmail())
-                || isBlank(req.getPassword()) || isBlank(req.getPhone())) {
+                 || isBlank(req.getPassword()) || isBlank(req.getPhone())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "name, email, password, and phone are required");
         }
