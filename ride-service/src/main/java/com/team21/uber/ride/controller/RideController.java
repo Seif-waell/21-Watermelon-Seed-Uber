@@ -16,13 +16,9 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDateTime;
-
 import java.util.Map;
-import com.team21.uber.ride.dto.RideSummaryDTO;
-import com.team21.uber.ride.dto.DriverRideSummaryDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 
 @RestController
 @RequestMapping("/api/rides")
@@ -169,7 +165,6 @@ public class RideController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot view other user's recommendations");
         }
         int lim = limit != null ? limit : 5;
-        // User existence check + Neo4j traversal + Feign enrichment all happen inside the service
         List<Map<String, Object>> recs = rideService.getRecommendations(userId, lim);
         return ResponseEntity.ok(recs);
     }
@@ -179,50 +174,6 @@ public class RideController {
     public ResponseEntity<Map<String, Object>> recordInteraction(@PathVariable Long rideId) {
         Map<String, Object> result = rideService.recordInteraction(rideId);
         return ResponseEntity.ok(result);
-    }
-
-    // ══════════════════════════════════════════════════════════════
-//  M3 Internal endpoints — consumed by other services via Feign
-//  No JWT required — intra-cluster calls only, never gateway-routed
-// ══════════════════════════════════════════════════════════════
-
-    @GetMapping("/user/{userId}/summary")
-    public ResponseEntity<RideSummaryDTO> getUserRideSummary(@PathVariable Long userId) {
-        log.info("Received GET /api/rides/user/{}/summary", userId);
-        return ResponseEntity.ok(rideService.getUserRideSummary(userId));
-    }
-
-    @GetMapping("/user/{userId}/active-count")
-    public ResponseEntity<Integer> getUserActiveRideCount(@PathVariable Long userId) {
-        log.info("Received GET /api/rides/user/{}/active-count", userId);
-        return ResponseEntity.ok(rideService.getActiveRideCountForUser(userId));
-    }
-
-    @GetMapping("/user/{userId}/completed-count")
-    public ResponseEntity<Long> getUserCompletedRideCount(@PathVariable Long userId) {
-        log.info("Received GET /api/rides/user/{}/completed-count", userId);
-        return ResponseEntity.ok(rideService.getCompletedRideCountForUser(userId));
-    }
-
-    @GetMapping("/driver/{driverId}/summary")
-    public ResponseEntity<DriverRideSummaryDTO> getDriverRideSummary(
-            @PathVariable Long driverId,
-            @RequestParam(required = false) String startDate,
-            @RequestParam(required = false) String endDate) {
-        log.info("Received GET /api/rides/driver/{}/summary", driverId);
-        return ResponseEntity.ok(rideService.getDriverRideSummary(driverId, startDate, endDate));
-    }
-
-    @GetMapping("/driver/{driverId}/active-count")
-    public ResponseEntity<Integer> getDriverActiveRideCount(@PathVariable Long driverId) {
-        log.info("Received GET /api/rides/driver/{}/active-count", driverId);
-        return ResponseEntity.ok(rideService.getActiveRideCountForDriver(driverId));
-    }
-
-    @GetMapping("/driver/{driverId}/completed-count")
-    public ResponseEntity<Long> getDriverCompletedRideCount(@PathVariable Long driverId) {
-        log.info("Received GET /api/rides/driver/{}/completed-count", driverId);
-        return ResponseEntity.ok(rideService.getCompletedRideCountForDriver(driverId));
     }
 
     // ── Ride CRUD ──────────────────────────────────────────
@@ -253,4 +204,3 @@ public class RideController {
         return ResponseEntity.noContent().build();
     }
 }
-
