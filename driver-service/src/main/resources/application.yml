@@ -43,6 +43,7 @@ spring:
 
 server:
   port: 8080
+
 feign:
   # S2-EVENTS: Feign client URLs for inter-service communication
   user-service:
@@ -56,6 +57,15 @@ feign:
   payment-service:
     url: http://payment-service:8080
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "prometheus,health,info"
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 jwt:
   secret: ${JWT_SECRET:dev-only-secret-change-me-32-chars-minimum-1234567890ABCDEF}
