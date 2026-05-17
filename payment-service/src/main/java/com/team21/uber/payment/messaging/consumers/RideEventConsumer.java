@@ -76,7 +76,6 @@ public class RideEventConsumer {
         try {
             log.info("Consuming ride.completed for rideId={}", event.rideId());
 
-            // Idempotency — skip if payment already exists for this ride
             boolean exists = paymentRepository.existsByRideId(event.rideId());
             if (exists) {
                 log.info("Payment already exists for rideId={} — skipping", event.rideId());
@@ -87,6 +86,7 @@ public class RideEventConsumer {
             payment.setRideId(event.rideId());
             payment.setUserId(event.userId());
             payment.setAmount(event.fare());
+            payment.setMethod(com.team21.uber.payment.model.PaymentMethod.CASH);  // ← ADD
             payment.setStatus(PaymentStatus.PENDING);
             payment.setCreatedAt(LocalDateTime.now());
             payment.setTransactionDetails(new HashMap<>());
@@ -125,33 +125,34 @@ public class RideEventConsumer {
 
             Payment payment = paymentOpt.get();
 
-            // Idempotency — skip if already refunded
             if (payment.getStatus() == PaymentStatus.REFUNDED) {
                 log.info("Payment {} already refunded — skipping", payment.getId());
                 return;
             }
 
-            // Reuse M2 S5-F12 Strategy refund logic
-            RefundRequestDTO refundRequest = new RefundRequestDTO();
-            refundRequest.setReason("ride_cancelled");
-            refundRequest.setRefundSurge(true);
-
-            var refundResponse = paymentService.refundSurgeAdjusted(
-                    payment.getId(), refundRequest);
-
-            log.info("Payment {} saved with status=REFUNDED for rideId={}",
-                    payment.getId(), event.rideId());
-
-            paymentEventPublisher.publishPaymentRefunded(
-                    new PaymentRefundedEvent(
-                            payment.getId(),
-                            event.rideId(),
-                            refundResponse.getRefundAmount()
-                    )
-            );
+            // If COMPLETED, use the strategy-based refund
+            if (payment.getStatus() == PaymentStatus.COMPLETED) {
+                RefundRequestDTO refundRequest = new RefundRequestDTO();
+                refundRequest.setReason("ride_cancelled");
+                refundRequest.setRefundSurge(true);
+                var refundResponse = paymentService.refundSurgeAdjusted(payment.getId(), refundRequest);
+                paymentEventPublisher.publishPaymentRefunded(
+                        new PaymentRefundedEvent(payment.getId(), event.rideId(), refundResponse.getRefundAmount()));
+            } else {
+                // If PENDING, refund directly (payment was never completed)
+                payment.setStatus(PaymentStatus.REFUNDED);
+                var details = payment.getTransactionDetails();
+                if (details == null) details = new HashMap<>();
+                details.put("refundReason", "ride_cancelled");
+                details.put("refundedAt", LocalDateTime.now().toString());
+                details.put("refundAmount", payment.getAmount());
+                payment.setTransactionDetails(details);
+                paymentRepository.save(payment);
+                paymentEventPublisher.publishPaymentRefunded(
+                        new PaymentRefundedEvent(payment.getId(), event.rideId(), payment.getAmount()));
+            }
 
             log.info("Processed ride.cancelled for rideId={}", event.rideId());
-
         } finally {
             MDC.remove("rideId");
         }
