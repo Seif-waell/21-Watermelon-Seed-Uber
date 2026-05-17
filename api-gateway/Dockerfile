@@ -1,11 +1,12 @@
-FROM eclipse-temurin:21-jdk-alpine AS builder
-WORKDIR /app
-COPY pom.xml .
-COPY src ./src
-RUN ./mvnw package -DskipTests 2>/dev/null || true
+FROM eclipse-temurin:25.0.2_10-jdk
 
-FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-COPY --from=builder /app/target/*.jar app.jar
+
+COPY target/*.jar app.jar
+
+ENV USER_NAME=Docker_Menna_Omar
+ENV ID=Docker_55_4909
+
 EXPOSE 8080
+
 ENTRYPOINT ["java", "-jar", "app.jar"]

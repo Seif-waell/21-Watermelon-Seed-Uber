@@ -17,40 +17,28 @@ spec:
         - name: prometheus
           image: prom/prometheus:v2.51.2
           args:
-            - "--config.file=/etc/prometheus/prometheus.yml"
-            - "--storage.tsdb.path=/prometheus"
-            - "--storage.tsdb.retention.time=15d"
-            - "--web.enable-lifecycle"
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
           ports:
             - containerPort: 9090
           volumeMounts:
-            - name: prometheus-config
+            - name: config
               mountPath: /etc/prometheus
-            - name: prometheus-data
+            - name: storage
               mountPath: /prometheus
           readinessProbe:
             httpGet:
               path: /-/ready
               port: 9090
-            initialDelaySeconds: 15
+            initialDelaySeconds: 30
             periodSeconds: 10
-          livenessProbe:
-            httpGet:
-              path: /-/healthy
-              port: 9090
-            initialDelaySeconds: 15
-            periodSeconds: 15
           resources:
-            requests:
-              memory: 512Mi
-              cpu: 200m
             limits:
-              memory: 1Gi
-              cpu: 500m
+              memory: 512Mi
       volumes:
-        - name: prometheus-config
+        - name: config
           configMap:
-            name: prometheus-config     # the existing ConfigMap with all 5 scrape jobs
-        - name: prometheus-data
+            name: prometheus-config
+        - name: storage
           persistentVolumeClaim:
             claimName: prometheus-pvc
