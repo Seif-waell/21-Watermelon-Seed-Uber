@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory;
 
 
 @RestController
-@RequestMapping("api/rides")
+@RequestMapping("/api/rides")
 public class RideController {
 
     private final RideService rideService;
