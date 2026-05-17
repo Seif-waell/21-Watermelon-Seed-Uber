@@ -104,7 +104,18 @@ X-User-Role: ADMIN
 # curl -v http://localhost:8080/api/users/2
 #-H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc4OTUyNjI2LCJleHAiOjE3NzkwMzkwMjZ9.mho1hJSzkuNW_7lNVOCy09fZ9AWO7mzyY9qVt3JYCvk"
 GET http://localhost:8081/api/users/2
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZG1pbkBleGFtcGxlLmNvbSIsInVpZCI6MSwicm9sZSI6IkFETUlOIiwiaWF0IjoxNzc4OTUyNjI2LCJleHAiOjE3NzkwMzkwMjZ9.mho1hJSzkuNW_7lNVOCy09fZ9AWO7mzyY9qVt3JYCvk
+Authorization: Bearer {{riderToken}}
+X-User-Id: 2
+X-User-Role: RIDER
+
+
+###
+# curl -s http://localhost:8081/api/users
+#  -H "Authorization: Bearer <adminToken>"
+GET http://localhost:8081/api/users
+Authorization: Bearer {{adminToken}}
+
+###
 
 ###
 ### [F3-1] HAPPY PATH — user exists, has payments
@@ -189,11 +200,11 @@ POST http://localhost:8081/api/auth/register
 Content-Type: application/json
 
 {
-  "name": "Test Rider 2",
-  "email": "emptyuser2@example.com",
-  "password": "emptypass123",
+  "name": "Test Rider 3",
+  "email": "emptyuser3@example.com",
+  "password": "emptypass1234",
   "role": "RIDER",
-  "phone": "01089999999"
+  "phone": "01088999999"
 }
 
 > {%
@@ -203,7 +214,7 @@ Content-Type: application/json
 
 ###
 
-GET http://localhost:8085/api/payments/user/{{emptyUserId}}/summary
+GET http://localhost:8085/api/payments/user/5/summary
 Authorization: Bearer {{adminToken}}
 X-User-Id: 1
 X-User-Role: ADMIN
