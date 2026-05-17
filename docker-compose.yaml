@@ -195,6 +195,16 @@ services:
       rabbitmq:
         condition: service_healthy
 
+#  ride-service:
+#    image: node:18-alpine
+#    container_name: uber-ride-service
+#    working_dir: /app
+#    volumes:
+#      - ./mock-ride-service:/app
+#    command: node index.js
+#    ports:
+#      - "8083:8080"
+
   ride-service:
     build: ./ride-service
     container_name: uber-ride-service
@@ -309,7 +319,7 @@ services:
     image: postgres:17
     container_name: uber-payment-postgres
     ports:
-      - "5436:5432"
+      - "5437:5432"
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres

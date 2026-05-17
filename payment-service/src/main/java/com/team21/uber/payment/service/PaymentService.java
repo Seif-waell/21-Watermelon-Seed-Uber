@@ -573,7 +573,7 @@ public class PaymentService {
 
         // 3. Find local PENDING payment (created by ride.completed consumer)
         Payment payment = paymentRepository
-                .findByRideIdAndStatus(rideId, PaymentStatus.PENDING)
+                .findByRideIdAndStatus(rideId, PaymentStatus.PENDING).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "No pending payment for this ride"));
 

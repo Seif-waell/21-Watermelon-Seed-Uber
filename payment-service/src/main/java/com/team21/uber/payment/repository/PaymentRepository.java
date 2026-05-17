@@ -132,7 +132,7 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             @Param("rideId") Long rideId,
             @Param("statuses") List<PaymentStatus> statuses);
 
-    Optional<Payment> findByRideIdAndStatus(Long rideId, PaymentStatus status);
+    List<Payment> findByRideIdAndStatus(Long rideId, PaymentStatus status);
 
     @Query("SELECT p FROM Payment p WHERE p.status = 'COMPLETED' " +
             "AND p.createdAt >= :start AND p.createdAt < :end")
