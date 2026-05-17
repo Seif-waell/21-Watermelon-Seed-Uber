@@ -151,7 +151,9 @@ services:
     ports:
       - "8081:8080"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/uberdb
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-postgres:5432/uberdb-users
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
       SPRING_DATA_MONGODB_URI: mongodb://root:rootpass@mongo:27017/ubermongo?authSource=admin
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PASSWORD: redispass
@@ -159,11 +161,15 @@ services:
       JWT_EXPIRATION: 86400000
       JAVA_TOOL_OPTIONS: "-XX:TieredStopAtLevel=1 -Xshare:auto"
     depends_on:
-      postgres:
+      user-postgres:
         condition: service_healthy
+#      postgres:
+#        condition: service_healthy
       mongo:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   driver-service:
@@ -314,6 +320,24 @@ services:
       retries: 10
       start_period: 15s
 
+  user-postgres:
+    image: postgres:17
+    container_name: uber-user-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: uberdb-users
+    volumes:
+      - user-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d uberdb-users" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
   # ── NEW: Isolated PostgreSQL for payment-service (M3 DB isolation) ──
   payment-postgres:
     image: postgres:17
@@ -335,6 +359,7 @@ services:
 
 volumes:
   pgdata:
+  user-pgdata:
   ride-pgdata:       # M3: ride-service isolated postgres volume
   rabbitmq-data:     # M3: RabbitMQ persistent storage
   mongo-data:
