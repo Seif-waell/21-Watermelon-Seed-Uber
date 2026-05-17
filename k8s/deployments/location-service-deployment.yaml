@@ -1,3 +1,10 @@
+#  What you MUST do before deploying
+#    1. Replace image placeholders
+#  In every Deployment file, replace <your-registry>/service-name:latest with your actual image. For Minikube you have two options:
+#
+#  Option A (easiest): eval $(minikube docker-env) then docker build — images are available locally, set imagePullPolicy: Never
+#  Option B: Push to Docker Hub as yourname/user-service:latest
+
 apiVersion: apps/v1
 kind: Deployment
 metadata:
