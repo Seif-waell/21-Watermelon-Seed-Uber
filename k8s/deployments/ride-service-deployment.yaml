@@ -88,7 +88,8 @@ spec:
     spec:
       containers:
         - name: ride-service
-          image: <your-registry>/ride-service:latest
+          image: ride-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:

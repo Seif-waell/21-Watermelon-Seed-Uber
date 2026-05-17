@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
         - name: elasticsearch
-          image: elasticsearch:8.19.12
+          image: elasticsearch:9.0.3
           ports:
             - containerPort: 9200
               name: http
@@ -26,10 +26,12 @@ spec:
             - name: xpack.security.enabled
               value: "false"
             - name: ES_JAVA_OPTS
-              value: "-Xms512m -Xmx512m"
+              value: "-Xms400m -Xmx400m"
           resources:
             limits:
-              memory: "768Mi"
+              memory: 1500Mi
+            requests:
+              memory: 512Mi
           volumeMounts:
             - name: data
               mountPath: /usr/share/elasticsearch/data
