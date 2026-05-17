@@ -1,26 +1,26 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<configuration scan="false">
+<configuration>
+<appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder>
+        <pattern>%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n</pattern>
+    </encoder>
+</appender>
 
-    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="location-service"/>
-    <springProperty scope="context" name="lokiUrl" source="loki.url" defaultValue="${LOKI_URL:-http://loki:3100/loki/api/v1/push}"/>
+<appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
+    <http>
+        <url>http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push</url>
+    </http>
+    <format>
+        <label>
+            <pattern>app=uber,service=${spring.application.name},level=%level,env=k8s</pattern>
+        </label>
+        <message>
+            <pattern>{"timestamp": "%d{ISO8601}", "level": "%level", "service": "${spring.application.name}", "thread": "%thread", "logger": "%logger{36}", "correlationId": "%X{correlationId:-}", "userId": "%X{userId:-}", "rideId": "%X{rideId:-}", "paymentId": "%X{paymentId:-}", "routingKey": "%X{routingKey:-}", "message": "%msg"}</pattern>
+        </message>
+    </format>
+</appender>
 
-    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <pattern>%d{ISO8601} [%thread] %-5level %logger{36} corrId=%X{correlationId:-} uid=%X{userId:-} - %msg%n</pattern>
-        </encoder>
-    </appender>
-
-    <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
-        <http><url>${lokiUrl}</url></http>
-        <format>
-            <label><pattern>app=${appName},level=%level,corrId=%mdc{correlationId:-none}</pattern></label>
-            <message><pattern>[%thread] %logger{36} uid=%X{userId:-} - %msg%n%ex</pattern></message>
-            <sortByTime>true</sortByTime>
-        </format>
-    </appender>
-
-    <root level="INFO">
-        <appender-ref ref="CONSOLE"/>
-        <appender-ref ref="LOKI"/>
-    </root>
+<root level="INFO">
+    <appender-ref ref="CONSOLE"/>
+    <appender-ref ref="LOKI"/>
+</root>
 </configuration>
