@@ -3,20 +3,35 @@ package com.team21.uber.ride.repository;
 import com.team21.uber.ride.model.Ride;
 import com.team21.uber.ride.model.RideStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
-
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * RideRepository — local-only persistence on ride-postgres.
+ *
+ * All cross-service native SQL has been removed across the M3 refactors:
+ *   - findDriverStatusById      → S3-F2 uses Feign → driver-service
+ *   - updateDriverStatus        → S3-F7 publishes ride.cancelled
+ *   - setDriverAvailable        → S3-F4 publishes ride.completed
+ *   - createPendingPayment      → S3-F4 publishes ride.completed
+ *   - findUserNameById          → S3-F11/F12 use Feign → user-service
+ *   - findDriverNameById        → S3-F11 uses Feign → driver-service
+ *   - findDriverVehicleTypeById → S3-F11 uses Feign → driver-service
+ *
+ * What's added in this slice (S3-read-endpoints):
+ *   - countByUserIdAndStatusIn  (Spring Data derived)        → S1-F4 active-count, S1-F9 completed-count
+ *   - countByDriverIdAndStatusIn (Spring Data derived)       → S2-F4 active-count, S2-F6 completed-count
+ *   - getUserRideSummary  (native aggregate)                 → S1-F3 summary
+ *   - getDriverRideSummary (native aggregate, optional dates) → S2-F3, S2-F12 summary
+ */
 @Repository
 public interface RideRepository extends JpaRepository<Ride, Long> {
 
-    // ── S3-F1 ──────────────────────────────────────────
+    // ── S3-F1: search rides ──────────────────────────────────────────────────
     List<Ride> findByRequestedAtBetweenOrderByRequestedAtDesc(
             LocalDateTime startDate,
             LocalDateTime endDate
@@ -28,16 +43,15 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             LocalDateTime endDate
     );
 
-    boolean existsByUserIdAndStatusIn(Long userId, java.util.List<RideStatus> statuses);
+    boolean existsByUserIdAndStatusIn(Long userId, List<RideStatus> statuses);
 
-    // ── S3-F3 ──────────────────────────────────────────
-    // Surge pricing — reads only the local rides table (no cross-service call)
+    // ── S3-F3: count nearby active rides for surge pricing ──────────────────
     @Query(value = """
-    SELECT COUNT(*) FROM rides
-    WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
-    AND pickup_latitude  BETWEEN :latMin AND :latMax
-    AND pickup_longitude BETWEEN :lonMin AND :lonMax
-    """, nativeQuery = true)
+            SELECT COUNT(*) FROM rides
+            WHERE status IN ('REQUESTED', 'ACCEPTED', 'IN_PROGRESS')
+              AND pickup_latitude BETWEEN :latMin AND :latMax
+              AND pickup_longitude BETWEEN :lonMin AND :lonMax
+            """, nativeQuery = true)
     int countNearbyActiveRides(
             @Param("latMin") double latMin,
             @Param("latMax") double latMax,
@@ -45,159 +59,76 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
             @Param("lonMax") double lonMax
     );
 
-    // ── S3-F5 ──────────────────────────────────────────
+    // ── S3-F5: filter by metadata ────────────────────────────────────────────
     @Query(value = "SELECT * FROM rides WHERE metadata ->> :key = :value", nativeQuery = true)
     List<Ride> findByMetadataField(@Param("key") String key, @Param("value") String value);
 
-    // ── S3-F6 ──────────────────────────────────────────
+    // ── S3-F6: analytics aggregation ─────────────────────────────────────────
     @Query(value = """
-    SELECT
-        COUNT(*)                                                              AS totalRides,
-        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0)  AS completedRides,
-        COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0)  AS cancelledRides,
-        COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN fare ELSE 0 END), 0) AS totalRevenue,
-        COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN fare END), 0)       AS averageFare
-    FROM rides
-    WHERE requested_at BETWEEN :startDate AND :endDate
-    """, nativeQuery = true)
+            SELECT
+                COUNT(*) AS totalRides,
+                COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completedRides,
+                COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelledRides,
+                COALESCE(SUM(CASE WHEN status = 'COMPLETED' THEN fare ELSE 0 END), 0) AS totalRevenue,
+                COALESCE(AVG(CASE WHEN status = 'COMPLETED' THEN fare END), 0) AS averageFare
+            FROM rides
+            WHERE requested_at BETWEEN :startDate AND :endDate
+            """, nativeQuery = true)
     List<Object[]> getRideAnalytics(@Param("startDate") LocalDateTime startDate,
                                     @Param("endDate") LocalDateTime endDate);
 
-    // S3-F7
-    @Modifying
-    @Query(value = "UPDATE drivers SET status = 'AVAILABLE' WHERE id = :driverId", nativeQuery = true)
-    void updateDriverStatusToAvailable(@Param("driverId") Long driverId);
-
-    // ── S3-F11 ──────────────────────────────────────────
-    // REMOVED: findDriverNameById       — M3 uses Feign → driver-service GET /api/drivers/{id}
-    // REMOVED: findDriverVehicleTypeById — M3 uses Feign → driver-service GET /api/drivers/{id}
-
-    // KEPT: findUserNameById — still used by findUserName() for S3-F12 user existence check
-    // TODO(S3-F12): remove once getRecommendations is refactored to use Feign → user-service
-    @Query(value = "SELECT name FROM users WHERE id = :userId", nativeQuery = true)
-    String findUserNameById(@Param("userId") Long userId);
-
-    // ══════════════════════════════════════════════════════
-    //  M3 — New methods for internal Feign endpoints
-    // ══════════════════════════════════════════════════════
+    // ── S3-read-endpoints: Feign-facing aggregate queries ────────────────────
 
     /**
-     * S1-F3: Total rides count for a user (all statuses).
+     * Used by S1-F4 (active-count) and S1-F9 (completed-count).
+     * Status list is supplied by the caller (RideQueryService).
      */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.userId = :userId")
-    long countByUserId(@Param("userId") Long userId);
+    long countByUserIdAndStatusIn(Long userId, List<RideStatus> statuses);
 
     /**
-     * S1-F3: Completed rides count for a user.
-     * PAID counts as a completed ride for summary purposes.
+     * Used by S2-F4 (active-count) and S2-F6 (completed-count).
+     * Status list is supplied by the caller (RideQueryService).
      */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.userId = :userId " +
-            "AND r.status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED')")
-    long countCompletedByUserId(@Param("userId") Long userId);
+    long countByDriverIdAndStatusIn(Long driverId, List<RideStatus> statuses);
 
     /**
-     * S1-F3: Cancelled rides count for a user.
+     * Used by S1-F3 (user ride summary).
+     * Returns one row: [totalRides, completedRides, cancelledRides, totalSpent, averageFare].
+     *   completedRides / totalSpent / averageFare are computed over status IN ('COMPLETED', 'PAID').
+     *   cancelledRides is computed over status = 'CANCELLED'.
+     *   totalRides counts every status.
      */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.userId = :userId AND r.status = 'CANCELLED'")
-    long countCancelledByUserId(@Param("userId") Long userId);
+    @Query(value = """
+            SELECT
+                COUNT(*) AS totalRides,
+                COALESCE(SUM(CASE WHEN status IN ('COMPLETED', 'PAID') THEN 1 ELSE 0 END), 0) AS completedRides,
+                COALESCE(SUM(CASE WHEN status = 'CANCELLED' THEN 1 ELSE 0 END), 0) AS cancelledRides,
+                COALESCE(SUM(CASE WHEN status IN ('COMPLETED', 'PAID') THEN fare ELSE 0 END), 0) AS totalSpent,
+                COALESCE(AVG(CASE WHEN status IN ('COMPLETED', 'PAID') THEN fare END), 0) AS averageFare
+            FROM rides
+            WHERE user_id = :userId
+            """, nativeQuery = true)
+    List<Object[]> getUserRideSummary(@Param("userId") Long userId);
 
     /**
-     * S1-F3: Sum of fares for completed rides (not null fares).
+     * Used by S2-F3 (driver earnings) and S2-F12 (driver dashboard).
+     * Returns one row: [totalRides, totalEarnings, averageFare] for status IN ('COMPLETED', 'PAID')
+     * filtered by completed_at within [startDate, endDate]. When no date range is requested,
+     * the caller passes sentinel values (FAR_PAST / FAR_FUTURE) — this keeps the query
+     * branch-free and avoids PostgreSQL null-parameter type-inference issues.
      */
-    @Query("SELECT COALESCE(SUM(r.fare), 0.0) FROM Ride r " +
-            "WHERE r.userId = :userId " +
-            "AND r.status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED') " +
-            "AND r.fare IS NOT NULL")
-    double sumFareByUserId(@Param("userId") Long userId);
-
-    /**
-     * S1-F3: Average fare for completed rides.
-     */
-    @Query("SELECT COALESCE(AVG(r.fare), 0.0) FROM Ride r " +
-            "WHERE r.userId = :userId " +
-            "AND r.status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED') " +
-            "AND r.fare IS NOT NULL")
-    double avgFareByUserId(@Param("userId") Long userId);
-
-    /**
-     * S1-F4: Count of active rides for a user (blocks deactivation).
-     * Per spec §3 S3 table: REQUESTED, ACCEPTED, IN_PROGRESS, COMPLETED, PAYMENT_PENDING
-     */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.userId = :userId " +
-            "AND r.status IN ('REQUESTED','ACCEPTED','IN_PROGRESS','COMPLETED','PAYMENT_PENDING')")
-    int countActiveRidesByUserId(@Param("userId") Long userId);
-
-    /**
-     * S1-F9: Count of rides with status COMPLETED or PAID (both count as "completed").
-     */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.userId = :userId " +
-            "AND r.status IN ('COMPLETED','PAID')")
-    long countTrueCompletedByUserId(@Param("userId") Long userId);
-
-    /**
-     * S2-F3 / S2-F12: Driver ride summary — total completed rides in optional date range.
-     * Uses native SQL for optional date range filtering.
-     */
-    @Query(value = "SELECT COUNT(*) FROM rides " +
-            "WHERE driver_id = :driverId " +
-            "AND status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED') " +
-            "AND (:startDate IS NULL OR requested_at >= CAST(:startDate AS TIMESTAMP)) " +
-            "AND (:endDate IS NULL OR requested_at <= CAST(:endDate AS TIMESTAMP))",
-            nativeQuery = true)
-    long countDriverCompletedRides(
-            @Param("driverId") Long driverId,
-            @Param("startDate") String startDate,
-            @Param("endDate") String endDate);
-
-    @Query(value = "SELECT COALESCE(SUM(fare), 0.0) FROM rides " +
-            "WHERE driver_id = :driverId " +
-            "AND status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED') " +
-            "AND fare IS NOT NULL " +
-            "AND (:startDate IS NULL OR requested_at >= CAST(:startDate AS TIMESTAMP)) " +
-            "AND (:endDate IS NULL OR requested_at <= CAST(:endDate AS TIMESTAMP))",
-            nativeQuery = true)
-    double sumDriverEarnings(
-            @Param("driverId") Long driverId,
-            @Param("startDate") String startDate,
-            @Param("endDate") String endDate);
-
-    @Query(value = "SELECT COALESCE(AVG(fare), 0.0) FROM rides " +
-            "WHERE driver_id = :driverId " +
-            "AND status IN ('COMPLETED','PAID','PAYMENT_PENDING','PAYMENT_FAILED','REFUNDED') " +
-            "AND fare IS NOT NULL " +
-            "AND (:startDate IS NULL OR requested_at >= CAST(:startDate AS TIMESTAMP)) " +
-            "AND (:endDate IS NULL OR requested_at <= CAST(:endDate AS TIMESTAMP))",
-            nativeQuery = true)
-    double avgDriverFare(
-            @Param("driverId") Long driverId,
-            @Param("startDate") String startDate,
-            @Param("endDate") String endDate);
-
-    /**
-     * S2-F4: Count active rides for a driver (blocks going OFFLINE).
-     * Per spec §5 S3 table: ACCEPTED, IN_PROGRESS, COMPLETED, PAYMENT_PENDING
-     */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.driverId = :driverId " +
-            "AND r.status IN ('ACCEPTED','IN_PROGRESS','COMPLETED','PAYMENT_PENDING')")
-    int countActiveRidesByDriverId(@Param("driverId") Long driverId);
-
-    /**
-     * S2-F6: Count of completed rides for top-rated driver report.
-     */
-    @Query("SELECT COUNT(r) FROM Ride r WHERE r.driverId = :driverId " +
-            "AND r.status IN ('COMPLETED','PAID')")
-    long countTrueCompletedByDriverId(@Param("driverId") Long driverId);
-
-
-
+    @Query(value = """
+            SELECT
+                COUNT(*) AS totalRides,
+                COALESCE(SUM(fare), 0) AS totalEarnings,
+                COALESCE(AVG(fare), 0) AS averageFare
+            FROM rides
+            WHERE driver_id = :driverId
+              AND status IN ('COMPLETED', 'PAID')
+              AND completed_at >= :startDate
+              AND completed_at <= :endDate
+            """, nativeQuery = true)
+    List<Object[]> getDriverRideSummary(@Param("driverId") Long driverId,
+                                        @Param("startDate") LocalDateTime startDate,
+                                        @Param("endDate") LocalDateTime endDate);
 }
-
-    // ── Cross-service SQL removed log ──────────────────
-    // REMOVED (S3-F2):  findDriverStatusById      → Feign → driver-service
-    // REMOVED (S3-F4):  setDriverAvailable        → driver-service consumes ride.completed
-    // REMOVED (S3-F4):  createPendingPayment      → payment-service consumes ride.completed
-    // REMOVED (S3-F7):  updateDriverStatus        → driver-service consumes ride.cancelled
-    // REMOVED (S3-F11): findDriverNameById        → Feign → driver-service
-    // REMOVED (S3-F11): findDriverVehicleTypeById → Feign → driver-service
-    // REMOVED (S3-F12): findUserNameById          → Feign → user-service
-

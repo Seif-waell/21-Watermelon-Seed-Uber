@@ -1,4 +1,4 @@
-package com.team21.uber.ride.messaging;
+package com.team21.uber.ride.messaging.publishers;
 
 import com.team21.uber.ride.config.RideEventConfig;
 import com.team21.uber.contracts.events.RidePlacedEvent;
