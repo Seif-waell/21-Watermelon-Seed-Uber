@@ -17,6 +17,9 @@
                     "logger": "%logger{36}",
                     "correlationId": "%X{correlationId:-}",
                     "userId": "%X{userId:-}",
+                    "rideId": "%X{rideId:-}",
+                    "paymentId": "%X{paymentId:-}",
+                    "routingKey": "%X{routingKey:-}",
                     "message": "%msg"
                     }
                 </pattern>
