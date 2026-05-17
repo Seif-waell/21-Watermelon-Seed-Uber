@@ -1,31 +1,26 @@
-<configuration>
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration scan="false">
+
+    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="location-service"/>
+    <springProperty scope="context" name="lokiUrl" source="loki.url" defaultValue="${LOKI_URL:-http://loki:3100/loki/api/v1/push}"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{ISO8601} [%thread] %-5level %logger{36} corrId=%X{correlationId:-} uid=%X{userId:-} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
     <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
-        <http>
-            <url>http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push</url>
-        </http>
+        <http><url>${lokiUrl}</url></http>
         <format>
-            <label>
-                <pattern>app=uber,service=${spring.application.name},level=%level,env=k8s</pattern>
-            </label>
-            <message>
-                <pattern>
-                    {
-                    "timestamp": "%d{ISO8601}",
-                    "level": "%level",
-                    "service": "${spring.application.name}",
-                    "thread": "%thread",
-                    "logger": "%logger{36}",
-                    "correlationId": "%X{correlationId:-}",
-                    "driverId": "%X{driverId:-}",
-                    "rideId": "%X{rideId:-}",
-                    "routingKey": "%X{routingKey:-}",
-                    "message": "%msg"
-                    }
-                </pattern>
-            </message>
+            <label><pattern>app=${appName},level=%level,corrId=%mdc{correlationId:-none}</pattern></label>
+            <message><pattern>[%thread] %logger{36} uid=%X{userId:-} - %msg%n%ex</pattern></message>
+            <sortByTime>true</sortByTime>
         </format>
     </appender>
+
     <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
         <appender-ref ref="LOKI"/>
     </root>
 </configuration>
