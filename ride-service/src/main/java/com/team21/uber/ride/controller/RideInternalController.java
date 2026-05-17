@@ -65,7 +65,7 @@ public class RideInternalController {
         MDC.put("userId", userId.toString());
         log.info("Received GET /api/rides/user/{}/active-count", userId);
         try {
-            int count = rideInternalService.getActiveRideCountForUser(userId);
+            int count = (int) rideInternalService.getActiveRideCountForUser(userId);
             log.info("Returning 200 for GET /api/rides/user/{}/active-count: count={}",
                     userId, count);
             return ResponseEntity.ok(count);
@@ -135,7 +135,7 @@ public class RideInternalController {
         MDC.put("driverId", driverId.toString());
         log.info("Received GET /api/rides/driver/{}/active-count", driverId);
         try {
-            int count = rideInternalService.getActiveRideCountForDriver(driverId);
+            int count = (int) rideInternalService.getActiveRideCountForDriver(driverId);
             log.info("Returning 200 for GET /api/rides/driver/{}/active-count: count={}",
                     driverId, count);
             return ResponseEntity.ok(count);
