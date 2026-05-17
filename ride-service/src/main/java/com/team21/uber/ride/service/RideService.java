@@ -65,6 +65,7 @@ public class RideService {
     private final RideEventPublisher rideEventPublisher;
     private final UserServiceClient userServiceClient;
     private final SagaTriggerService sagaTriggerService;  // S3-F4 saga pre-checks + publish
+    private final com.team21.uber.contracts.lock.RedisLockService redisLockService;
 
     private final List<EntityObserver> observers = new CopyOnWriteArrayList<>();
 
@@ -78,7 +79,8 @@ public class RideService {
                        DriverServiceClient driverServiceClient,
                        RideEventPublisher rideEventPublisher,
                        UserServiceClient userServiceClient,
-                       SagaTriggerService sagaTriggerService) {
+                       SagaTriggerService sagaTriggerService,
+                       com.team21.uber.contracts.lock.RedisLockService redisLockService) {
         this.rideRepository = rideRepository;
         this.rideStopRepository = rideStopRepository;
         this.userNodeRepository = userNodeRepository;
@@ -89,6 +91,7 @@ public class RideService {
         this.rideEventPublisher = rideEventPublisher;
         this.userServiceClient = userServiceClient;
         this.sagaTriggerService = sagaTriggerService;
+        this.redisLockService = redisLockService;
 
         MongoEventLogger logger = new MongoEventLogger(rideEventRepository, EventType.RIDE);
         registerObserver(logger);
@@ -144,51 +147,61 @@ public class RideService {
                 .toList();
     }
 
-    // ── S3-F2: Assign Driver (Feign + RabbitMQ) ──────────────────────────────
+    // ── S3-F2: Assign Driver (Feign + RabbitMQ + Redis lock) ─────────────────
     @Transactional
     public Ride assignDriver(Long rideId, Long driverId) {
-        Ride ride = rideRepository.findById(rideId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
-
-        if (ride.getStatus() != RideStatus.REQUESTED) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
+        String lockKey = "driver::lock::" + driverId;
+        String token = redisLockService.tryAcquire(lockKey, java.time.Duration.ofSeconds(10));
+        if (token == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Driver " + driverId + " is being assigned by another request");
         }
-
-        DriverDTO driver;
         try {
-            log.info("Calling DriverServiceClient.getDriver with driverId={}", driverId);
-            driver = driverServiceClient.getDriver(driverId);
-        } catch (FeignException.NotFound e) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
-        } catch (FeignException e) {
-            log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Driver service temporarily unavailable");
+            Ride ride = rideRepository.findById(rideId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found"));
+
+            if (ride.getStatus() != RideStatus.REQUESTED) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Ride is not in REQUESTED status");
+            }
+
+            DriverDTO driver;
+            try {
+                log.info("Calling DriverServiceClient.getDriver with driverId={}", driverId);
+                driver = driverServiceClient.getDriver(driverId);
+            } catch (FeignException.NotFound e) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+            } catch (FeignException e) {
+                log.error("Feign call to driver-service failed for driverId={}: {}", driverId, e.getMessage());
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Driver service temporarily unavailable");
+            }
+
+            if (!"AVAILABLE".equals(driver.status())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not available");
+            }
+
+            ride.setDriverId(driverId);
+            ride.setStatus(RideStatus.ACCEPTED);
+            Ride saved = rideRepository.save(ride);
+
+            rideEventPublisher.publishRidePlaced(
+                    new RidePlacedEvent(saved.getId(), saved.getUserId(), driverId)
+            );
+
+            Map<String, Object> eventPayload = new HashMap<>();
+            eventPayload.put("rideId", saved.getId());
+            Map<String, Object> details = new HashMap<>();
+            details.put("rideId", saved.getId());
+            details.put("driverId", driverId);
+            details.put("userId", saved.getUserId());
+            details.put("status", "ACCEPTED");
+            eventPayload.put("details", details);
+            notifyObservers("DRIVER_ASSIGNED", eventPayload);
+
+            return saved;
+        } finally {
+            redisLockService.release(lockKey, token);
         }
-
-        if (!"AVAILABLE".equals(driver.status())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Driver is not available");
-        }
-
-        ride.setDriverId(driverId);
-        ride.setStatus(RideStatus.ACCEPTED);
-        Ride saved = rideRepository.save(ride);
-
-        rideEventPublisher.publishRidePlaced(
-                new RidePlacedEvent(saved.getId(), saved.getUserId(), driverId)
-        );
-
-        Map<String, Object> eventPayload = new HashMap<>();
-        eventPayload.put("rideId", saved.getId());
-        Map<String, Object> details = new HashMap<>();
-        details.put("rideId", saved.getId());
-        details.put("driverId", driverId);
-        details.put("userId", saved.getUserId());
-        details.put("status", "ACCEPTED");
-        eventPayload.put("details", details);
-        notifyObservers("DRIVER_ASSIGNED", eventPayload);
-
-        return saved;
     }
 
     // S3-F3
@@ -577,6 +590,118 @@ public class RideService {
         return enriched;
     }
 
+// ══════════════════════════════════════════════════════════════
+//  M3 Internal methods — serve the 6 Feign-facing endpoints
+//  All read from ride-postgres via existing repository methods
+//  No Feign calls here — ride-service owns this data
+// ══════════════════════════════════════════════════════════════
+
+    // Called by user-service S1-F3 via Feign
+    public RideSummaryDTO getUserRideSummary(Long userId) {
+        log.info("Building ride summary for userId={}", userId);
+
+        // Uses existing getUserRideSummary native query
+        List<Object[]> rows = rideRepository.getUserRideSummary(userId);
+        if (rows.isEmpty()) {
+            return RideSummaryDTO.builder()
+                    .userId(userId).totalRides(0).completedRides(0)
+                    .cancelledRides(0).totalSpent(0.0).averageFare(0.0)
+                    .build();
+        }
+        Object[] r = rows.get(0);
+        return RideSummaryDTO.builder()
+                .userId(userId)
+                .totalRides(((Number) r[0]).longValue())
+                .completedRides(((Number) r[1]).longValue())
+                .cancelledRides(((Number) r[2]).longValue())
+                .totalSpent(((Number) r[3]).doubleValue())
+                .averageFare(((Number) r[4]).doubleValue())
+                .build();
+    }
+
+    // Called by user-service S1-F4 via Feign
+// Active = statuses that block deactivation per spec §3
+    public int getActiveRideCountForUser(Long userId) {
+        log.info("Counting active rides for userId={}", userId);
+        long count = rideRepository.countByUserIdAndStatusIn(
+                userId,
+                List.of(
+                        RideStatus.REQUESTED,
+                        RideStatus.ACCEPTED,
+                        RideStatus.IN_PROGRESS,
+                        RideStatus.COMPLETED,
+                        RideStatus.PAYMENT_PENDING
+                )
+        );
+        return (int) count;
+    }
+
+    // Called by user-service S1-F9 via Feign
+// Truly completed = COMPLETED or PAID per spec §3
+    public long getCompletedRideCountForUser(Long userId) {
+        log.info("Counting completed rides for userId={}", userId);
+        return rideRepository.countByUserIdAndStatusIn(
+                userId,
+                List.of(RideStatus.COMPLETED, RideStatus.PAID)
+        );
+    }
+
+    // Called by driver-service S2-F3 and S2-F12 via Feign
+    public DriverRideSummaryDTO getDriverRideSummary(Long driverId,
+                                                     String startDate,
+                                                     String endDate) {
+        log.info("Building driver ride summary for driverId={} start={} end={}",
+                driverId, startDate, endDate);
+
+        // Parse date strings or use sentinel values when not provided
+        // Your existing repo query uses completed_at BETWEEN start AND end
+        LocalDateTime start = (startDate != null && !startDate.isBlank())
+                ? LocalDate.parse(startDate).atStartOfDay()
+                : LocalDateTime.of(1970, 1, 1, 0, 0);
+        LocalDateTime end = (endDate != null && !endDate.isBlank())
+                ? LocalDate.parse(endDate).atTime(23, 59, 59)
+                : LocalDateTime.of(2099, 12, 31, 23, 59, 59);
+
+        List<Object[]> rows = rideRepository.getDriverRideSummary(driverId, start, end);
+        if (rows.isEmpty()) {
+            return DriverRideSummaryDTO.builder()
+                    .driverId(driverId).totalRides(0)
+                    .totalEarnings(0.0).averageFare(0.0)
+                    .build();
+        }
+        Object[] r = rows.get(0);
+        return DriverRideSummaryDTO.builder()
+                .driverId(driverId)
+                .totalRides(((Number) r[0]).longValue())
+                .totalEarnings(((Number) r[1]).doubleValue())
+                .averageFare(((Number) r[2]).doubleValue())
+                .build();
+    }
+
+    // Called by driver-service S2-F4 via Feign
+// Active = statuses that block going OFFLINE per spec §5
+    public int getActiveRideCountForDriver(Long driverId) {
+        log.info("Counting active rides for driverId={}", driverId);
+        long count = rideRepository.countByDriverIdAndStatusIn(
+                driverId,
+                List.of(
+                        RideStatus.ACCEPTED,
+                        RideStatus.IN_PROGRESS,
+                        RideStatus.COMPLETED,
+                        RideStatus.PAYMENT_PENDING
+                )
+        );
+        return (int) count;
+    }
+
+    // Called by driver-service S2-F6 via Feign
+    public long getCompletedRideCountForDriver(Long driverId) {
+        log.info("Counting completed rides for driverId={}", driverId);
+        return rideRepository.countByDriverIdAndStatusIn(
+                driverId,
+                List.of(RideStatus.COMPLETED, RideStatus.PAID)
+        );
+    }
     // ── Ride CRUD ─────────────────────────────────────────────────────────────
 
     public Ride createRide(Ride ride) {

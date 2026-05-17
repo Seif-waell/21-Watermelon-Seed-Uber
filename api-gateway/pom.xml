@@ -36,6 +36,11 @@
 			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-registry-prometheus</artifactId>
+		</dependency>
+
 		<!-- Reactive gateway — DO NOT add spring-boot-starter-web, it conflicts -->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>

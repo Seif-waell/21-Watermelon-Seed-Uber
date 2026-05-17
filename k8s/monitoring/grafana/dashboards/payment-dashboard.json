@@ -1,308 +1,124 @@
 {
-  "annotations": { "list": [] },
-  "editable": true,
-  "graphTooltip": 0,
-  "id": null,
-  "links": [],
+  "title": "Payment Service Dashboard",
+  "uid": "payment-service-dash",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["payment-service", "uber"],
+  "time": { "from": "now-1h", "to": "now" },
   "panels": [
     {
       "id": 1,
-      "title": "[PromQL] HTTP Request Rate — Payment Service",
-      "description": "Requests per second per endpoint. Shows which payment endpoints are under most load.",
+      "title": "Payment Error Rate",
       "type": "timeseries",
+      "datasource": { "type": "loki", "uid": "loki" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
       "targets": [
         {
-          "expr": "rate(http_server_requests_seconds_count{job=\"payment-service\"}[5m])",
-          "legendFormat": "{{method}} {{uri}} {{status}}",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum by (level) (count_over_time({service=\"payment-service\", level=\"ERROR\"}[1m]))",
           "refId": "A"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      ]
     },
     {
       "id": 2,
-      "title": "[PromQL] HTTP Latency P50 / P95 / P99 — Payment Service",
-      "description": "Latency percentiles per endpoint. High P99 on /api/payments/analytics/vehicle-type signals slow Feign fan-out.",
-      "type": "timeseries",
+      "title": "Feign Call Outcomes",
+      "type": "logs",
+      "datasource": { "type": "loki", "uid": "loki" },
       "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "options": { "dedupStrategy": "none", "enableLogDetails": true, "showTime": true, "sortOrder": "Descending" },
       "targets": [
         {
-          "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
-          "legendFormat": "P99 {{uri}}",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{service=\"payment-service\"} |~ \"Feign|RideServiceClient|UserServiceClient|DriverServiceClient\"",
           "refId": "A"
-        },
-        {
-          "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
-          "legendFormat": "P95 {{uri}}",
-          "refId": "B"
-        },
-        {
-          "expr": "histogram_quantile(0.50, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
-          "legendFormat": "P50 {{uri}}",
-          "refId": "C"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      ]
     },
     {
       "id": 3,
-      "title": "[PromQL] JVM Heap Usage — Payment Service",
-      "description": "Heap memory used vs committed vs max. Alerts when heap approaches max during saga fan-out.",
-      "type": "timeseries",
+      "title": "Slow Operations",
+      "type": "logs",
+      "datasource": { "type": "loki", "uid": "loki" },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "options": { "dedupStrategy": "none", "enableLogDetails": true, "showTime": true, "sortOrder": "Descending" },
       "targets": [
         {
-          "expr": "jvm_memory_used_bytes{job=\"payment-service\", area=\"heap\"}",
-          "legendFormat": "Heap Used",
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{service=\"payment-service\"} |~ \"Slow|elapsed=[0-9]{4,}\"",
           "refId": "A"
-        },
-        {
-          "expr": "jvm_memory_committed_bytes{job=\"payment-service\", area=\"heap\"}",
-          "legendFormat": "Heap Committed",
-          "refId": "B"
-        },
-        {
-          "expr": "jvm_memory_max_bytes{job=\"payment-service\", area=\"heap\"}",
-          "legendFormat": "Heap Max",
-          "refId": "C"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      ]
     },
     {
       "id": 4,
-      "title": "[PromQL] HikariCP Connection Pool — Payment Service",
-      "description": "Active DB connections vs pool max. Pool exhaustion during saga fan-out causes request queuing.",
+      "title": "Payment HTTP Request Rate",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
       "targets": [
         {
-          "expr": "hikaricp_connections_active{job=\"payment-service\"}",
-          "legendFormat": "Active Connections",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "rate(http_server_requests_seconds_count{job=\"payment-service\"}[5m])",
+          "legendFormat": "{{uri}} {{method}}",
           "refId": "A"
-        },
-        {
-          "expr": "hikaricp_connections_max{job=\"payment-service\"}",
-          "legendFormat": "Pool Max Size",
-          "refId": "B"
-        },
-        {
-          "expr": "hikaricp_connections_pending{job=\"payment-service\"}",
-          "legendFormat": "Pending Threads",
-          "refId": "C"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      ]
     },
     {
       "id": 5,
-      "title": "[PromQL] Cache Hit/Miss Ratio — Payment Service",
-      "description": "Redis cache hits vs misses. Verifies S5-F3 and S5-F8 caching is effective.",
+      "title": "Payment HTTP Latency Percentiles (P50/P95/P99)",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
       "targets": [
         {
-          "expr": "rate(cache_gets_total{job=\"payment-service\", result=\"hit\"}[5m])",
-          "legendFormat": "Cache Hits/s",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
+          "legendFormat": "P99",
           "refId": "A"
         },
         {
-          "expr": "rate(cache_gets_total{job=\"payment-service\", result=\"miss\"}[5m])",
-          "legendFormat": "Cache Misses/s",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
+          "legendFormat": "P95",
           "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": { "mode": "palette-classic" }
         },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "histogram_quantile(0.50, rate(http_server_requests_seconds_bucket{job=\"payment-service\"}[5m]))",
+          "legendFormat": "P50",
+          "refId": "C"
+        }
+      ]
     },
     {
       "id": 6,
-      "title": "[PromQL] HTTP 4xx and 5xx Error Rate — Payment Service",
-      "description": "Rate of client errors (4xx) and server errors (5xx). Spike in 5xx during saga indicates consumer crash.",
+      "title": "Payment DB Connection Pool (HikariCP)",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
       "targets": [
         {
-          "expr": "rate(http_server_requests_seconds_count{job=\"payment-service\", status=~\"4..\"}[5m])",
-          "legendFormat": "4xx Rate",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "hikaricp_connections_active{job=\"payment-service\"}",
+          "legendFormat": "Active",
           "refId": "A"
         },
         {
-          "expr": "rate(http_server_requests_seconds_count{job=\"payment-service\", status=~\"5..\"}[5m])",
-          "legendFormat": "5xx Rate",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
-    },
-    {
-      "id": 7,
-      "title": "[LogQL] Error Rate — Payment Service",
-      "description": "Count of ERROR-level log lines per minute. Spike detection for consumer failures and Feign timeouts.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
-      "datasource": { "type": "loki", "uid": "loki" },
-      "targets": [
-        {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\", level=\"ERROR\"}[1m])",
-          "legendFormat": "Errors/min",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
-    },
-    {
-      "id": 8,
-      "title": "[LogQL] RabbitMQ Event Audit — Payment Service",
-      "description": "Payment events published vs consumed. Verifies payment.initiated, payment.completed, payment.failed, payment.refunded flow.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
-      "datasource": { "type": "loki", "uid": "loki" },
-      "targets": [
-        {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"Published payment\" [5m])",
-          "legendFormat": "Events Published",
-          "refId": "A"
-        },
-        {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"Consuming ride\" [5m])",
-          "legendFormat": "Events Consumed",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "hikaricp_connections_max{job=\"payment-service\"}",
+          "legendFormat": "Max",
           "refId": "B"
         },
         {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"payment.saga-listener.dlq\" [5m])",
-          "legendFormat": "DLQ Routed",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "hikaricp_connections_pending{job=\"payment-service\"}",
+          "legendFormat": "Pending",
           "refId": "C"
         }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
-    },
-    {
-      "id": 9,
-      "title": "[LogQL] Feign Call Outcomes — Payment Service",
-      "description": "Successful Feign calls vs caught exceptions to user-service, ride-service, driver-service.",
-      "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
-      "datasource": { "type": "loki", "uid": "loki" },
-      "targets": [
-        {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"returned successfully\" [5m])",
-          "legendFormat": "Feign Success",
-          "refId": "A"
-        },
-        {
-          "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"Feign call\" |= \"failed\" [5m])",
-          "legendFormat": "Feign Failures",
-          "refId": "B"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "color": { "mode": "palette-classic" }
-        },
-        "overrides": []
-      },
-      "options": {
-        "tooltip": { "mode": "multi" },
-        "legend": { "displayMode": "list", "placement": "bottom" }
-      }
+      ]
     }
-  ],
-  "refresh": "10s",
-  "schemaVersion": 38,
-  "tags": ["uber", "payment-service", "m3"],
-  "templating": { "list": [] },
-  "time": { "from": "now-1h", "to": "now" },
-  "timepicker": {},
-  "timezone": "browser",
-  "title": "Payment Service — M3 Dashboard",
-  "uid": "payment-service-m3",
-  "version": 1
+  ]
 }

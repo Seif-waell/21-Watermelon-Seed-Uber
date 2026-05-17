@@ -55,6 +55,7 @@ public class DriverService {
     private final RideServiceClient rideServiceClient;
     private final DriverEventPublisher driverEventPublisher;
     private final UserServiceClient userServiceClient;
+    private final com.team21.uber.contracts.lock.RedisLockService redisLockService;
 
     // Self-injected proxy reference so internal calls go through Spring AOP (cache, tx).
     private DriverService self;
@@ -72,7 +73,9 @@ public class DriverService {
                          ElasticsearchHitAdapter elasticsearchHitAdapter,
                          EventPublisher eventPublisher,
                          RideServiceClient rideServiceClient,
-                         DriverEventPublisher driverEventPublisher, UserServiceClient userServiceClient) {
+                         DriverEventPublisher driverEventPublisher,
+                         UserServiceClient userServiceClient,
+                         com.team21.uber.contracts.lock.RedisLockService redisLockService) {
         this.driverRepository = driverRepository;
         this.rideNativeRepository = rideNativeRepository;
         this.driverDocumentRepository = driverDocumentRepository;
@@ -83,6 +86,7 @@ public class DriverService {
         this.rideServiceClient = rideServiceClient;
         this.driverEventPublisher = driverEventPublisher;
         this.userServiceClient=userServiceClient;
+        this.redisLockService = redisLockService;
     }
 
     public void publish(String action, Long driverId, Map<String, Object> extra) {
@@ -415,72 +419,72 @@ public class DriverService {
     // ── S2-F3: Driver Earnings ───────────────────────────────────
 
     public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
-    if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
-    }
-    Driver driver = driverRepository.findById(driverId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
+        }
+        Driver driver = driverRepository.findById(driverId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
-    // M3: Replace native SQL with Feign call to ride-service
-    String start = startDate != null ? startDate.toLocalDate().toString() : null;
-    String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
+        String start = startDate != null ? startDate.toLocalDate().toString() : null;
+        String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
 
-    DriverRideSummaryDTO summary;
-    try {
-        summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
-    } catch (FeignException.NotFound e) {
-        summary = DriverRideSummaryDTO.empty();
-    } catch (Exception e) {
-        log.warn("Feign call to ride-service failed for getDriverEarnings({}), falling back to local query: {}",
-                driverId, e.getMessage());
-        List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
-        Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
+        DriverRideSummaryDTO summary;
+        try {
+            summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
+        } catch (FeignException.NotFound e) {
+            summary = DriverRideSummaryDTO.empty();
+        } catch (FeignException e) {
+            log.warn("ride-service unavailable for getDriverEarnings({}): {}", driverId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service unavailable");
+        }
         return DriverEarningsDTO.builder()
                 .driverId(driver.getId())
                 .driverName(driver.getName())
-                .totalRides(((Number) result[0]).longValue())
-                .totalEarnings(((Number) result[1]).doubleValue())
-                .averageEarningsPerRide(((Number) result[2]).doubleValue())
+                .totalRides(summary.totalRides())
+                .totalEarnings(summary.totalEarnings())
+                .averageEarningsPerRide(summary.averageFare())
                 .build();
     }
-
-    return DriverEarningsDTO.builder()
-            .driverId(driver.getId())
-            .driverName(driver.getName())
-            .totalRides(summary.totalRides())
-            .totalEarnings(summary.totalEarnings())
-            .averageEarningsPerRide(summary.averageFare())
-            .build();
-}
 
     // ── S2-F4: Update Driver Availability ───────────────────────
 
     public boolean hasActiveRides(Long driverId) {
-        // M3: use Feign → ride-service instead of direct DB query
         try {
             int count = rideServiceClient.getDriverActiveRideCount(driverId);
             return count > 0;
         } catch (FeignException.NotFound e) {
             return false;
-        } catch (Exception e) {
-            // Soft fallback to local DB if ride-service is unavailable
-            log.warn("Feign call to ride-service failed for hasActiveRides({}), falling back to local query: {}",
-                    driverId, e.getMessage());
-            return rideNativeRepository.hasActiveRides(driverId);
+        } catch (FeignException e) {
+            log.warn("ride-service unavailable for hasActiveRides({}): {}", driverId, e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service unavailable");
         }
     }
 
     @Transactional
     public Driver updateAvailability(Driver driver, AvailabilityUpdateRequest request) {
-        String oldStatus = driver.getStatus() != null ? driver.getStatus().name() : null;
-        driver.setStatus(request.getStatus());
-        Driver saved = driverRepository.save(driver);
-        publish("AVAILABILITY_UPDATED", saved.getId(),
-                Map.of("status", String.valueOf(saved.getStatus())));
-        // M3: publish driver.status-changed to driver.events exchange
-        driverEventPublisher.publishStatusChanged(
-                saved.getId(), oldStatus, saved.getStatus().name());
-        return saved;
+        boolean goingOffline = request.getStatus() == DriverStatus.OFFLINE;
+        String lockKey = "driver::lock::" + driver.getId();
+        String token = goingOffline
+                ? redisLockService.tryAcquire(lockKey, java.time.Duration.ofSeconds(10))
+                : null;
+        if (goingOffline && token == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Driver " + driver.getId() + " is locked by another request");
+        }
+        try {
+            String oldStatus = driver.getStatus() != null ? driver.getStatus().name() : null;
+            driver.setStatus(request.getStatus());
+            Driver saved = driverRepository.save(driver);
+            publish("AVAILABILITY_UPDATED", saved.getId(),
+                    Map.of("status", String.valueOf(saved.getStatus())));
+            driverEventPublisher.publishStatusChanged(
+                    saved.getId(), oldStatus, saved.getStatus().name());
+            return saved;
+        } finally {
+            if (token != null) {
+                redisLockService.release(lockKey, token);
+            }
+        }
     }
 
     // ── S2-F5: Filter by Vehicle Type ────────────────────────────
@@ -545,47 +549,32 @@ public class DriverService {
      */
     @Transactional
     public Driver rateDriver(Driver driver, DriverRatingRequest request) {
-        // M3: validate ride via Feign instead of native SQL
         RideDTO ride;
         try {
             ride = rideServiceClient.getRide(request.getRideId());
         } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found");
-        } catch (Exception e) {
-            log.warn("Feign call to ride-service failed for getRide({}), falling back to local query: {}",
-                    request.getRideId(), e.getMessage());
-            // Fallback: use existing local DB check
-            if (!rideNativeRepository.rideExists(request.getRideId())) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Ride not found");
-            }
-            if (!rideNativeRepository.isCompletedRideForDriver(request.getRideId(), driver.getId())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Ride must belong to this driver and be COMPLETED");
-            }
-            ride = null;
+        } catch (FeignException e) {
+            log.warn("ride-service unavailable for getRide({}): {}", request.getRideId(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service unavailable");
         }
 
-        // Validate ride belongs to this driver and is COMPLETED
-        if (ride != null) {
-            if (!driver.getId().equals(ride.driverId())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Ride does not belong to this driver");
-            }
-            if (!"COMPLETED".equals(ride.status())) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Ride must be COMPLETED to rate the driver");
-            }
+        if (!driver.getId().equals(ride.driverId())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride does not belong to this driver");
+        }
+        if (!"COMPLETED".equals(ride.status())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Ride must be COMPLETED to rate the driver");
         }
 
-        double currentRating = driver.getRating() == null ? 0.0 : driver.getRating();
-        int currentTotalRatings = driver.getTotalRatings() == null ? 0 : driver.getTotalRatings();
-        double newAverage = ((currentRating * currentTotalRatings) + request.getRating())
-                / (currentTotalRatings + 1);
-        driver.setRating(newAverage);
-        driver.setTotalRatings(currentTotalRatings + 1);
-        Driver saved = driverRepository.save(driver);
+        int updated = driverRepository.applyRating(driver.getId(), request.getRating());
+        if (updated == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found");
+        }
+        Driver saved = driverRepository.findById(driver.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
         publish("RATING_RECORDED", saved.getId(), Map.of());
-        // M3: publish driver.rated to driver.events exchange
         driverEventPublisher.publishDriverRated(
                 saved.getId(), request.getRideId(), Double.valueOf(request.getRating()), null);
         return saved;
