@@ -189,10 +189,11 @@ POST http://localhost:8081/api/auth/register
 Content-Type: application/json
 
 {
-  "name": "Empty User",
-  "email": "emptyuser@example.com",
-  "password": "emptypass",
-  "role": "RIDER"
+  "name": "Test Rider 2",
+  "email": "emptyuser2@example.com",
+  "password": "emptypass123",
+  "role": "RIDER",
+  "phone": "01089999999"
 }
 
 > {%
@@ -202,7 +203,7 @@ Content-Type: application/json
 
 ###
 
-GET http://localhost:8085/api/payments/user/1/summary
+GET http://localhost:8085/api/payments/user/{{emptyUserId}}/summary
 Authorization: Bearer {{adminToken}}
 X-User-Id: 1
 X-User-Role: ADMIN
