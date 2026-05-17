@@ -105,7 +105,10 @@ public class PaymentController {
             @RequestHeader(value = "X-User-Id", required = false) Long requestingUserId,
             @RequestHeader(value = "X-User-Role", required = false) String requestingUserRole) {
 
-        if ("RIDER".equals(requestingUserRole) && !userId.equals(requestingUserId)) {
+        boolean isAdmin = "ADMIN".equals(requestingUserRole);
+        boolean isOwner = userId.equals(requestingUserId);
+
+        if (!isAdmin && !isOwner) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Access denied: riders can only view their own payment summary");
         }
