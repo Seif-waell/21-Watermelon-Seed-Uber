@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: uber
+spec:
+  # NodePort: exposes the service on every node's IP at a static port (30080)
+  # This is the ONLY service reachable from outside the cluster
+  # Access via: curl http://$(minikube ip):30080/api/rides
+  type: NodePort
+  selector:
+    app: api-gateway
+  ports:
+    - port: 8080        # ClusterIP port (internal)
+      targetPort: 8080  # Container port
+      nodePort: 30080   # External port on Minikube VM

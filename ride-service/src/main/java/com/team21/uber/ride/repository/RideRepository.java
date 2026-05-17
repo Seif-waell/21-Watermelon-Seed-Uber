@@ -200,4 +200,4 @@ public interface RideRepository extends JpaRepository<Ride, Long> {
     // REMOVED (S3-F11): findDriverNameById        → Feign → driver-service
     // REMOVED (S3-F11): findDriverVehicleTypeById → Feign → driver-service
     // REMOVED (S3-F12): findUserNameById          → Feign → user-service
-}
+
