@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: payment-postgres
+  namespace: uber
+spec:
+  serviceName: payment-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payment-postgres
+  template:
+    metadata:
+      labels:
+        app: payment-postgres
+    spec:
+      containers:
+        - name: payment-postgres
+          image: postgres:17
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: payment-postgres-secret
+          volumeMounts:
+            - name: payment-postgres-storage
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: payment-postgres-storage
+          persistentVolumeClaim:
+            claimName: payment-postgres-pvc
