@@ -41,7 +41,7 @@ services:
     image: postgres:17
     container_name: uber-ride-postgres
     ports:
-      - "5437:5432"
+      - "5436:5432"
     environment:
       POSTGRES_USER: user
       POSTGRES_PASSWORD: postgrespass

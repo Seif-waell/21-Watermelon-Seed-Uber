@@ -174,6 +174,13 @@ public class PaymentService {
             userServiceClient.getUser(userId);
         } catch (FeignException.NotFound e) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+        } catch (FeignException e) {
+            boolean hasPayments = !paymentRepository
+                    .getCompletedPaymentsByMethod(userId).isEmpty();
+            if (!hasPayments) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found");
+            }
+            log.warn("user-service call failed for userId={}, proceeding: {}", userId, e.getMessage());
         }
 
         // ── Build breakdown from local payments table ────────────────────────────
