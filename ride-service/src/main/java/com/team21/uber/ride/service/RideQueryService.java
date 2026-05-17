@@ -103,7 +103,7 @@ public class RideQueryService {
         double averageFare  = ((Number) r[4]).doubleValue();
         log.info("getUserRideSummary userId={} total={} completed={} cancelled={} spent={} avg={}",
                 userId, totalRides, completedRides, cancelledRides, totalSpent, averageFare);
-        return new RideSummaryDTO(totalRides, completedRides, cancelledRides, totalSpent, averageFare);
+        return new RideSummaryDTO((int) totalRides, (int) completedRides, (int) cancelledRides, totalSpent, averageFare);
     }
 
     /**

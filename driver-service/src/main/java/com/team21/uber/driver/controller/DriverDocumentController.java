@@ -1,6 +1,7 @@
 package com.team21.uber.driver.controller;
 
 import com.team21.uber.driver.model.DriverDocument;
+import com.team21.uber.driver.service.DriverService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 

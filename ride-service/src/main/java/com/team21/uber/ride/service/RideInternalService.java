@@ -2,11 +2,15 @@ package com.team21.uber.ride.service;
 
 import com.team21.uber.ride.dto.DriverRideSummaryDTO;
 import com.team21.uber.ride.dto.RideSummaryDTO;
+import com.team21.uber.ride.model.RideStatus;
 import com.team21.uber.ride.repository.RideRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Internal service exposing read-only aggregation endpoints
@@ -20,6 +24,9 @@ import org.springframework.stereotype.Service;
 public class RideInternalService {
 
     private static final Logger log = LoggerFactory.getLogger(RideInternalService.class);
+
+    private static final LocalDateTime FAR_PAST   = LocalDateTime.of(2000, 1, 1, 0, 0);
+    private static final LocalDateTime FAR_FUTURE = LocalDateTime.of(2100, 1, 1, 0, 0);
 
     private final RideRepository rideRepository;
 
@@ -40,11 +47,14 @@ public class RideInternalService {
         log.info("Building ride summary for userId={}", userId);
 
         try {
-            long total       = rideRepository.countByUserId(userId);
-            long completed   = rideRepository.countCompletedByUserId(userId);
-            long cancelled   = rideRepository.countCancelledByUserId(userId);
-            double totalSpent = rideRepository.sumFareByUserId(userId);
-            double avgFare   = rideRepository.avgFareByUserId(userId);
+            List<Object[]> rows = rideRepository.getUserRideSummary(userId);
+            Object[] row = rows.get(0);
+
+            long   total      = ((Number) row[0]).longValue();
+            long   completed  = ((Number) row[1]).longValue();
+            long   cancelled  = ((Number) row[2]).longValue();
+            double totalSpent = ((Number) row[3]).doubleValue();
+            double avgFare    = ((Number) row[4]).doubleValue();
 
             RideSummaryDTO dto = RideSummaryDTO.builder()
                     .userId(userId)
@@ -70,11 +80,16 @@ public class RideInternalService {
      *
      * Active statuses per spec §3: REQUESTED, ACCEPTED, IN_PROGRESS, COMPLETED, PAYMENT_PENDING
      */
-    public int getActiveRideCountForUser(Long userId) {
+    public long getActiveRideCountForUser(Long userId) {
         MDC.put("userId", userId.toString());
         log.info("Counting active rides for userId={}", userId);
         try {
-            int count = rideRepository.countActiveRidesByUserId(userId);
+            long count = rideRepository.countByUserIdAndStatusIn(
+                    userId,
+                    List.of(RideStatus.REQUESTED, RideStatus.ACCEPTED,
+                            RideStatus.IN_PROGRESS, RideStatus.COMPLETED,
+                            RideStatus.PAYMENT_PENDING)
+            );
             log.info("Active ride count for userId={}: {}", userId, count);
             return count;
         } finally {
@@ -92,7 +107,10 @@ public class RideInternalService {
         MDC.put("userId", userId.toString());
         log.info("Counting completed rides for userId={}", userId);
         try {
-            long count = rideRepository.countTrueCompletedByUserId(userId);
+            long count = rideRepository.countByUserIdAndStatusIn(
+                    userId,
+                    List.of(RideStatus.COMPLETED, RideStatus.PAID)
+            );
             log.info("Completed ride count for userId={}: {}", userId, count);
             return count;
         } finally {
@@ -107,6 +125,8 @@ public class RideInternalService {
     /**
      * GET /api/rides/driver/{driverId}/summary?startDate=&endDate=
      * Called by S2-F3 (Get Driver Earnings Summary) and S2-F12 (Dashboard).
+     *
+     * startDate / endDate are optional; pass null to get all-time stats.
      */
     public DriverRideSummaryDTO getDriverRideSummary(Long driverId,
                                                      String startDate,
@@ -115,9 +135,17 @@ public class RideInternalService {
         log.info("Building driver ride summary for driverId={}, startDate={}, endDate={}",
                 driverId, startDate, endDate);
         try {
-            long   totalRides    = rideRepository.countDriverCompletedRides(driverId, startDate, endDate);
-            double totalEarnings = rideRepository.sumDriverEarnings(driverId, startDate, endDate);
-            double averageFare   = rideRepository.avgDriverFare(driverId, startDate, endDate);
+            LocalDateTime from = (startDate != null && !startDate.isBlank())
+                    ? LocalDateTime.parse(startDate) : FAR_PAST;
+            LocalDateTime to   = (endDate   != null && !endDate.isBlank())
+                    ? LocalDateTime.parse(endDate)   : FAR_FUTURE;
+
+            List<Object[]> rows = rideRepository.getDriverRideSummary(driverId, from, to);
+            Object[] row = rows.get(0);
+
+            long   totalRides    = ((Number) row[0]).longValue();
+            double totalEarnings = ((Number) row[1]).doubleValue();
+            double averageFare   = ((Number) row[2]).doubleValue();
 
             DriverRideSummaryDTO dto = DriverRideSummaryDTO.builder()
                     .driverId(driverId)
@@ -141,11 +169,15 @@ public class RideInternalService {
      *
      * Active statuses per spec §5: ACCEPTED, IN_PROGRESS, COMPLETED, PAYMENT_PENDING
      */
-    public int getActiveRideCountForDriver(Long driverId) {
+    public long getActiveRideCountForDriver(Long driverId) {
         MDC.put("driverId", driverId.toString());
         log.info("Counting active rides for driverId={}", driverId);
         try {
-            int count = rideRepository.countActiveRidesByDriverId(driverId);
+            long count = rideRepository.countByDriverIdAndStatusIn(
+                    driverId,
+                    List.of(RideStatus.ACCEPTED, RideStatus.IN_PROGRESS,
+                            RideStatus.COMPLETED, RideStatus.PAYMENT_PENDING)
+            );
             log.info("Active ride count for driverId={}: {}", driverId, count);
             return count;
         } finally {
@@ -161,7 +193,10 @@ public class RideInternalService {
         MDC.put("driverId", driverId.toString());
         log.info("Counting completed rides for driverId={}", driverId);
         try {
-            long count = rideRepository.countTrueCompletedByDriverId(driverId);
+            long count = rideRepository.countByDriverIdAndStatusIn(
+                    driverId,
+                    List.of(RideStatus.COMPLETED, RideStatus.PAID)
+            );
             log.info("Completed ride count for driverId={}: {}", driverId, count);
             return count;
         } finally {
