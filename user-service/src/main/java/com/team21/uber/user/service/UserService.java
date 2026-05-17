@@ -924,21 +924,26 @@
 //}
 package com.team21.uber.user.service;
 
+import com.team21.uber.contracts.dto.RideSummaryDTO;
+import com.team21.uber.contracts.feign.PaymentServiceClient;
+import com.team21.uber.contracts.feign.RideServiceClient;
 import com.team21.uber.user.auth.dto.UpdateRoleRequest;
 import com.team21.uber.user.cache.CacheInvalidator;
 import com.team21.uber.user.dto.*;
 import com.team21.uber.user.events.EventPublisher;
-import com.team21.uber.user.events.UserEventPublisher;
+import com.team21.uber.user.messaging.publishers.UserEventPublisher;
 import com.team21.uber.user.model.*;
 import com.team21.uber.user.repository.*;
-import com.team21.uber.contracts.feign.RideServiceClient;
 
+import feign.FeignException;
 import jakarta.transaction.Transactional;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -950,21 +955,24 @@ public class UserService {
     private final SavedAddressRepository savedAddressRepository;
     private final CacheInvalidator cacheInvalidator;
     private final EventPublisher eventPublisher;
-    private final RideServiceClient rideServiceClient;
     private final UserEventPublisher userEventPublisher;
+    private final RideServiceClient rideServiceClient;
+    private final PaymentServiceClient paymentServiceClient;
 
     public UserService(UserRepository repo,
                        SavedAddressRepository savedAddressRepository,
                        CacheInvalidator cacheInvalidator,
                        EventPublisher eventPublisher,
+                       UserEventPublisher userEventPublisher,
                        RideServiceClient rideServiceClient,
-                       UserEventPublisher userEventPublisher) {
+                       PaymentServiceClient paymentServiceClient) {
         this.userRepository = repo;
         this.savedAddressRepository = savedAddressRepository;
         this.cacheInvalidator = cacheInvalidator;
         this.eventPublisher = eventPublisher;
-        this.rideServiceClient = rideServiceClient;              // NEW
-        this.userEventPublisher = userEventPublisher;            // NEW
+        this.userEventPublisher = userEventPublisher;
+        this.rideServiceClient = rideServiceClient;
+        this.paymentServiceClient=paymentServiceClient;
     }
 
     // ── S1-F1: Search Users ───────────────────────────────────────────────────
@@ -1037,36 +1045,25 @@ public class UserService {
 
     @Transactional
     public User deactivateUser(Long id) {
-        // 1. Load user — 404 if not found (caller-existence rule §2.10)
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
 
-        // 2. Idempotency: already DEACTIVATED → return 200, no event re-published
         if (user.getStatus() == UserStatus.DEACTIVATED) {
             return user;
         }
-
-        // 3. Feign → ride-service to check for active rides (M3 change — replaces SQL JOIN)
         try {
-            int activeCount = rideServiceClient.getUserActiveRideCount(id);
-            if (activeCount > 0) {
+            int activeRideCount = rideServiceClient.getUserActiveRideCount(id);
+            if (activeRideCount > 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "User has active rides");
             }
-        } catch (feign.FeignException.NotFound e) {
-            // ride-service found no rides for this user → treat as 0, safe to continue
-        } catch (feign.FeignException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
         }
 
-        // 4. Commit local DB change first, THEN publish (§2.11 publish-after-commit)
         user.setStatus(UserStatus.DEACTIVATED);
         User saved = userRepository.save(user);
         invalidateUserCaches(id);
-
-        // 5. Publish user.deactivated event to RabbitMQ
         userEventPublisher.publishUserDeactivated(id);
-
         return saved;
     }
 
@@ -1128,10 +1125,24 @@ public class UserService {
         if (lang == null || lang.trim().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "lang must not be blank");
         }
-        return userRepository.findUsersByLanguageAndMinCompletedRides(
-                lang.trim(),
-                minRides == null ? 0 : minRides
-        );
+        int threshold = (minRides == null ? 0 : minRides);
+        //limit to 100 is applied on the query
+        List<User> candidates = userRepository.findUsersByLanguagePreference(lang.trim());
+
+        return candidates.stream()
+                .filter(user -> {
+                    try {
+                        long count = rideServiceClient.getUserCompletedRideCount(user.getId());
+                        return count >= threshold;
+                    } catch (FeignException e) {
+                        return false;
+                    }
+                })
+                .collect(Collectors.toList());
+//        return userRepository.findUsersByLanguageAndMinCompletedRides(
+//                lang.trim(),
+//                minRides == null ? 0 : minRides
+//        );
     }
 
     // ── S1-F3: Ride Summary ───────────────────────────────────────────────────
@@ -1141,9 +1152,19 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        List<Object[]> results = userRepository.getRideSummaryByUserId(userId);
+        try {
+            RideSummaryDTO summaryDTO = rideServiceClient.getUserRideSummary(userId);
+            return UserRideSummaryDTO.builder()
+                    .userId(user.getId())
+                    .name(user.getName())
+                    .totalRides(summaryDTO.totalRides())
+                    .completedRides(summaryDTO.completedRides())
+                    .cancelledRides(summaryDTO.cancelledRides())
+                    .totalSpent(summaryDTO.totalSpent())
+                    .averageFare(summaryDTO.averageFare())
+                    .build();
 
-        if (results == null || results.isEmpty()) {
+        }catch (FeignException.NotFound e) {
             return UserRideSummaryDTO.builder()
                     .userId(user.getId())
                     .name(user.getName())
@@ -1153,18 +1174,9 @@ public class UserService {
                     .totalSpent(0.0)
                     .averageFare(0.0)
                     .build();
+        }catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Ride service temporarily unavailable");
         }
-
-        Object[] r = results.get(0);
-        return UserRideSummaryDTO.builder()
-                .userId(((Number) r[0]).longValue())
-                .name((String) r[1])
-                .totalRides(((Number) r[2]).intValue())
-                .completedRides(((Number) r[3]).intValue())
-                .cancelledRides(((Number) r[4]).intValue())
-                .totalSpent(((Number) r[5]).doubleValue())
-                .averageFare(((Number) r[6]).doubleValue())
-                .build();
     }
 
     // ── S1-F6: Top Riders ─────────────────────────────────────────────────────
@@ -1175,16 +1187,42 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate must not be after endDate");
         }
 
-        return userRepository.findTopRidersBySpending(startDate, endDate, limit)
-                .stream()
-                .map(row -> TopRiderDTO.builder()
-                        .userId(((Number) row[0]).longValue())
-                        .name((String) row[1])
-                        .totalSpent(((Number) row[2]).doubleValue())
-                        .rideCount(((Number) row[3]).longValue())
-                        .build()
-                )
+        List<User> candidates = userRepository.findAll(PageRequest.of(0, 100)).getContent();
+
+        String start = startDate.toLocalDate().toString(); // "2026-03-01"
+        String end   = endDate.toLocalDate().toString();   // "2026-03-31"
+
+        return candidates.stream()
+                .map(user -> {
+                    BigDecimal total;
+                    try {
+                        total = paymentServiceClient.getUserPaymentTotal(user.getId(), start, end);
+                    } catch (FeignException.NotFound e) {
+                        total = BigDecimal.ZERO;
+                    } catch (FeignException e) {
+                        total = BigDecimal.ZERO;
+                    }
+                    return TopRiderDTO.builder()
+                            .userId(user.getId())
+                            .name(user.getName())
+                            .totalSpent(total.doubleValue())
+                            .build();
+                })
+                .filter(dto -> dto.getTotalSpent() > 0)
+                .sorted(Comparator.comparingDouble(TopRiderDTO::getTotalSpent).reversed())
+                .limit(limit)
                 .collect(Collectors.toList());
+
+//        return userRepository.findTopRidersBySpending(startDate, endDate, limit)
+//                .stream()
+//                .map(row -> TopRiderDTO.builder()
+//                        .userId(((Number) row[0]).longValue())
+//                        .name((String) row[1])
+//                        .totalSpent(((Number) row[2]).doubleValue())
+//                        .rideCount(((Number) row[3]).longValue())
+//                        .build()
+//                )
+//                .collect(Collectors.toList());
     }
 
     // ── S1-F7: Set Default Saved Address ──────────────────────────────────────

@@ -16,7 +16,6 @@
         <module>location-service</module>
         <module>payment-service</module>
         <module>api-gateway</module>
-
     </modules>
     <dependencyManagement>
         <dependencies>

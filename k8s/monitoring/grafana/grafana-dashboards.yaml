@@ -3,6 +3,7 @@ kind: ConfigMap
 metadata:
   name: grafana-dashboards
   namespace: monitoring
+
 data:
   user-dashboard.json: |
     {
@@ -12,18 +13,27 @@ data:
       "version": 1,
       "refresh": "30s",
       "tags": ["user-service", "uber"],
-      "time": { "from": "now-1h", "to": "now" },
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
       "panels": [
         {
           "id": 1,
           "title": "User Service Error Logs",
           "type": "logs",
-          "datasource": { "type": "loki", "uid": "loki" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-          "options": { "dedupStrategy": "none", "enableLogDetails": true, "showTime": true, "sortOrder": "Descending" },
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
           "targets": [
             {
-              "datasource": { "type": "loki", "uid": "loki" },
               "expr": "{service=\"user-service\"} |= \"ERROR\"",
               "refId": "A"
             }
@@ -31,14 +41,20 @@ data:
         },
         {
           "id": 2,
-          "title": "User Service Correlation ID Trace",
+          "title": "Correlation ID Trace",
           "type": "logs",
-          "datasource": { "type": "loki", "uid": "loki" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-          "options": { "dedupStrategy": "none", "enableLogDetails": true, "showTime": true, "sortOrder": "Descending" },
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 0
+          },
           "targets": [
             {
-              "datasource": { "type": "loki", "uid": "loki" },
               "expr": "{service=\"user-service\"} | json | correlationId =~ \".+\"",
               "refId": "A"
             }
@@ -46,13 +62,20 @@ data:
         },
         {
           "id": 3,
-          "title": "User Service Log Rate by Level",
+          "title": "Log Rate by Level",
           "type": "timeseries",
-          "datasource": { "type": "loki", "uid": "loki" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 8
+          },
           "targets": [
             {
-              "datasource": { "type": "loki", "uid": "loki" },
               "expr": "sum by (level) (count_over_time({service=\"user-service\"}[1m]))",
               "refId": "A"
             }
@@ -60,13 +83,20 @@ data:
         },
         {
           "id": 4,
-          "title": "User Service HTTP Request Rate",
+          "title": "HTTP Request Rate",
           "type": "timeseries",
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 8
+          },
           "targets": [
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "rate(http_server_requests_seconds_count{job=\"user-service\"}[5m])",
               "legendFormat": "{{uri}} {{method}}",
               "refId": "A"
@@ -75,25 +105,30 @@ data:
         },
         {
           "id": 5,
-          "title": "User Service HTTP Latency Percentiles (P50/P95/P99)",
+          "title": "HTTP Latency Percentiles",
           "type": "timeseries",
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 16
+          },
           "targets": [
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "histogram_quantile(0.99, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
               "legendFormat": "P99",
               "refId": "A"
             },
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "histogram_quantile(0.95, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
               "legendFormat": "P95",
               "refId": "B"
             },
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "histogram_quantile(0.50, rate(http_server_requests_seconds_bucket{job=\"user-service\"}[5m]))",
               "legendFormat": "P50",
               "refId": "C"
@@ -102,19 +137,25 @@ data:
         },
         {
           "id": 6,
-          "title": "User Service JVM Heap Memory",
+          "title": "JVM Heap Memory",
           "type": "timeseries",
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 16
+          },
           "targets": [
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "jvm_memory_used_bytes{job=\"user-service\", area=\"heap\"}",
               "legendFormat": "Heap Used",
               "refId": "A"
             },
             {
-              "datasource": { "type": "prometheus", "uid": "prometheus" },
               "expr": "jvm_memory_max_bytes{job=\"user-service\", area=\"heap\"}",
               "legendFormat": "Heap Max",
               "refId": "B"
@@ -123,35 +164,205 @@ data:
         }
       ]
     }
+
   driver-dashboard.json: |
     {
       "title": "Driver Service Dashboard",
       "uid": "driver-service-dash",
-      "panels": [],
       "schemaVersion": 38,
-      "version": 1
+      "version": 1,
+      "panels": []
     }
+
   ride-dashboard.json: |
     {
       "title": "Ride Service Dashboard",
-      "uid": "ride-service-dash",
-      "panels": [],
+      "uid": "ride-service-dashboard",
+      "version": 1,
       "schemaVersion": 38,
-      "version": 1
+      "panels": [
+        {
+          "id": 1,
+          "title": "Error Rate",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "sum(count_over_time({app=\"uber\", service=\"ride-service\", level=\"ERROR\"}[1m])) by (service)",
+              "legendFormat": "errors/min",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Saga State Transitions",
+          "type": "logs",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 0
+          },
+          "targets": [
+            {
+              "expr": "{app=\"uber\", service=\"ride-service\"} | json | message =~ \"transitioning\"",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "RabbitMQ Event Audit",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 8
+          },
+          "targets": [
+            {
+              "expr": "sum by (routingKey) (count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"Published\" [5m]))",
+              "legendFormat": "{{routingKey}}",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "title": "Feign Call Outcomes",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 8
+          },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"returned successfully\" [5m])",
+              "legendFormat": "Feign success",
+              "refId": "A"
+            },
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"ride-service\"} | json | message =~ \"Feign call to .* failed\" [5m])",
+              "legendFormat": "Feign failures",
+              "refId": "B"
+            }
+          ]
+        }
+      ]
     }
+
   location-dashboard.json: |
     {
       "title": "Location Service Dashboard",
       "uid": "location-service-dash",
-      "panels": [],
       "schemaVersion": 38,
-      "version": 1
+      "version": 1,
+      "panels": []
     }
+
   payment-dashboard.json: |
     {
       "title": "Payment Service Dashboard",
       "uid": "payment-service-dash",
-      "panels": [],
       "schemaVersion": 38,
-      "version": 1
+      "version": 1,
+      "tags": ["uber", "payment"],
+      "panels": [
+        {
+          "id": 1,
+          "title": "Error Rate",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"payment-service\", level=\"ERROR\"}[1m])",
+              "legendFormat": "ERRORs/min",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "title": "Feign Call Outcomes",
+          "type": "barchart",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 0,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "count_over_time({app=\"uber\", service=\"payment-service\"} |= \"Feign call to\" [5m])",
+              "legendFormat": "Feign calls",
+              "refId": "A"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "title": "RabbitMQ Event Audit",
+          "type": "timeseries",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 0,
+            "w": 8,
+            "h": 8
+          },
+          "targets": [
+            {
+              "expr": "rate({app=\"uber\", service=\"payment-service\"} |= \"Published payment\" [5m])",
+              "legendFormat": "Published/s",
+              "refId": "A"
+            },
+            {
+              "expr": "rate({app=\"uber\", service=\"payment-service\"} |= \"Consuming ride\" [5m])",
+              "legendFormat": "Consumed/s",
+              "refId": "B"
+            }
+          ]
+        }
+      ]
     }
