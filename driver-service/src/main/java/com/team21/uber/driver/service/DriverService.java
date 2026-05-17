@@ -415,44 +415,35 @@ public class DriverService {
     // ── S2-F3: Driver Earnings ───────────────────────────────────
 
     public DriverEarningsDTO getDriverEarnings(Long driverId, LocalDateTime startDate, LocalDateTime endDate) {
-        if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
-        }
-        Driver driver = driverRepository.findById(driverId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
+    if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "startDate cannot be after endDate");
+    }
+    Driver driver = driverRepository.findById(driverId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Driver not found"));
 
+    // M3: Replace native SQL with Feign call to ride-service
+    String start = startDate != null ? startDate.toLocalDate().toString() : null;
+    String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
+
+    DriverRideSummaryDTO summary;
+    try {
+        summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
+    } catch (FeignException.NotFound e) {
+        summary = DriverRideSummaryDTO.empty();
+    } catch (Exception e) {
+        log.warn("Feign call to ride-service failed for getDriverEarnings({}), falling back to local query: {}",
+                driverId, e.getMessage());
         List<Object[]> results = driverRepository.getDriverEarnings(driverId, startDate, endDate);
         Object[] result = results.isEmpty() ? new Object[]{0, 0, 0} : results.get(0);
-        
-        // M3: Replace native SQL with Feign call to ride-service
-        String start = startDate != null ? startDate.toLocalDate().toString() : null;
-        String end   = endDate   != null ? endDate.toLocalDate().toString()   : null;
-
-         DriverRideSummaryDTO summary;
-        try {
-            summary = rideServiceClient.getDriverRideSummary(driverId, start, end);
-        } catch (FeignException.NotFound e) {
-            summary = DriverRideSummaryDTO.empty();
-        } catch (Exception e) {
-            log.warn("Feign call to ride-service failed for getDriverEarnings({}), falling back to local query: {}",
-                    driverId, e.getMessage());
-
-        // return new DriverEarningsDTO(
-        //         driver.getId(),
-        //         driver.getName(),
-        //         ((Number) result[0]).longValue(),
-        //         ((Number) result[1]).doubleValue(),
-        //         ((Number) result[2]).doubleValue()
-        // );
-        
-         return DriverEarningsDTO.builder()
-        .driverId(driver.getId())
-        .driverName(driver.getName())
-        .totalRides(((Number) result[0]).longValue())
-        .totalEarnings(((Number) result[1]).doubleValue())
-        .averageEarningsPerRide(((Number) result[2]).doubleValue())
-        .build();
+        return DriverEarningsDTO.builder()
+                .driverId(driver.getId())
+                .driverName(driver.getName())
+                .totalRides(((Number) result[0]).longValue())
+                .totalEarnings(((Number) result[1]).doubleValue())
+                .averageEarningsPerRide(((Number) result[2]).doubleValue())
+                .build();
     }
+
     return DriverEarningsDTO.builder()
             .driverId(driver.getId())
             .driverName(driver.getName())
