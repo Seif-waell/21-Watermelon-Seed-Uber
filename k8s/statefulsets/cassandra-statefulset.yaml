@@ -34,7 +34,7 @@ spec:
               value: "-Dcassandra.skip_wait_for_gossip_to_settle=0 -Dcassandra.ring_delay_ms=1000"
           resources:
             limits:
-              memory: 768Mi
+              memory: 1500Mi
             requests:
               memory: 512Mi
           # cqlsh probe: strong check — verifies CQL engine is actually accepting queries
@@ -42,15 +42,15 @@ spec:
           readinessProbe:
             exec:
               command: ["cqlsh", "-e", "DESCRIBE KEYSPACES"]
-            initialDelaySeconds: 60
+            initialDelaySeconds: 120
             periodSeconds: 30
-            failureThreshold: 6
+            failureThreshold: 10
           livenessProbe:
             exec:
               command: ["cqlsh", "-e", "DESCRIBE KEYSPACES"]
-            initialDelaySeconds: 90
+            initialDelaySeconds: 120
             periodSeconds: 30
-            failureThreshold: 6
+            failureThreshold: 10
           volumeMounts:
             - name: data
               mountPath: /var/lib/cassandra

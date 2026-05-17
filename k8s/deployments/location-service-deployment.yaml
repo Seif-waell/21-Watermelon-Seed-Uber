@@ -22,7 +22,8 @@ spec:
     spec:
       containers:
         - name: location-service
-          image: <your-registry>/location-service:latest
+          image: location-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:

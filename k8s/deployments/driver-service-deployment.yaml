@@ -22,7 +22,8 @@ spec:
     spec:
       containers:
         - name: driver-service
-          image: <your-registry>/driver-service:latest
+          image: driver-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:

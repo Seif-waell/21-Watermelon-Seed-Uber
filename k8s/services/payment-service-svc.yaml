@@ -4,6 +4,7 @@
     name: payment-service
     namespace: uber
   spec:
+    clusterIP: None
     selector:
       app: payment-service
     ports:

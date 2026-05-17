@@ -24,7 +24,8 @@ spec:
         - name: user-service
           # Replace <your-registry> with your actual image registry
           # e.g. docker.io/yourname/user-service:latest
-          image: <your-registry>/user-service:latest
+          image: user-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:

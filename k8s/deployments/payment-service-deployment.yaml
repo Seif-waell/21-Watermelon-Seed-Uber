@@ -22,7 +22,8 @@ spec:
     spec:
       containers:
         - name: payment-service
-          image: <your-registry>/payment-service:latest
+          image: payment-service:latest
+          imagePullPolicy: Never
           ports:
             - containerPort: 8080
           envFrom:
