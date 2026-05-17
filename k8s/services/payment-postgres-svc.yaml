@@ -10,17 +10,3 @@ spec:
   ports:
     - port: 5432
       targetPort: 5432
----
-# Headless — required by StatefulSet for stable DNS per pod
-apiVersion: v1
-kind: Service
-metadata:
-  name: payment-postgres-headless
-  namespace: uber
-spec:
-  clusterIP: None
-  selector:
-    app: payment-postgres
-  ports:
-    - port: 5432
-      targetPort: 5432

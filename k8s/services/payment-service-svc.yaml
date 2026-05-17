@@ -9,4 +9,5 @@
     ports:
       - port: 8080
         targetPort: 8080
+    #vvv IF ANY ISSUE TRY REMOVING THIS vvv (common with ride)
     type: ClusterIP
