@@ -1,13 +1,16 @@
 package com.team21.uber.ride.messaging.publishers;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.team21.uber.ride.config.RideEventConfig;
+import com.team21.uber.ride.events.OutboxEvent;
+import com.team21.uber.ride.events.OutboxRepository;
 import com.team21.uber.contracts.events.RidePlacedEvent;
 import com.team21.uber.contracts.events.RideCompletedEvent;
 import com.team21.uber.contracts.events.RideCancelledEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -15,61 +18,45 @@ public class RideEventPublisher {
 
     private static final Logger log = LoggerFactory.getLogger(RideEventPublisher.class);
 
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxRepository outboxRepository;
+    private final ObjectMapper objectMapper;
 
-    public RideEventPublisher(RabbitTemplate rabbitTemplate) {
-        this.rabbitTemplate = rabbitTemplate;
+    public RideEventPublisher(OutboxRepository outboxRepository, ObjectMapper objectMapper) {
+        this.outboxRepository = outboxRepository;
+        this.objectMapper = objectMapper;
     }
 
     public void publishRidePlaced(RidePlacedEvent event) {
-        String routingKey = "ride.placed";
-        try {
-            MDC.put("routingKey", routingKey);
-            log.info("Publishing {} with rideId={}, userId={}, driverId={}",
-                    routingKey, event.rideId(), event.userId(), event.driverId());
-            rabbitTemplate.convertAndSend(
-                    RideEventConfig.RIDE_EVENTS_EXCHANGE,
-                    routingKey,
-                    event
-            );
-            log.info("Successfully published {}", routingKey);
-        } finally {
-            MDC.remove("routingKey");
-        }
+        save("ride.placed", event,
+                "rideId=" + event.rideId() + " userId=" + event.userId() + " driverId=" + event.driverId());
     }
 
     public void publishRideCompleted(RideCompletedEvent event) {
-        String routingKey = "ride.completed";
-        try {
-            MDC.put("routingKey", routingKey);
-            log.info("Publishing {} with rideId={}, userId={}, driverId={}, fare={}",
-                    routingKey, event.rideId(), event.userId(), event.driverId(), event.fare());
-            rabbitTemplate.convertAndSend(
-                    RideEventConfig.RIDE_EVENTS_EXCHANGE,
-                    routingKey,
-                    event
-            );
-            log.info("Successfully published {}", routingKey);
-        } finally {
-            MDC.remove("routingKey");
-        }
+        save("ride.completed", event,
+                "rideId=" + event.rideId() + " userId=" + event.userId()
+                        + " driverId=" + event.driverId() + " fare=" + event.fare());
     }
 
     public void publishRideCancelled(RideCancelledEvent event) {
-        String routingKey = "ride.cancelled";
+        save("ride.cancelled", event,
+                "rideId=" + event.rideId() + " userId=" + event.userId()
+                        + " driverId=" + event.driverId() + " reason=" + event.reason());
+    }
+
+    private void save(String routingKey, Object event, String summary) {
         try {
             MDC.put("routingKey", routingKey);
-            log.info("Publishing {} with rideId={}, userId={}, driverId={}, reason={}",
-                    routingKey, event.rideId(), event.userId(), event.driverId(), event.reason());
-            rabbitTemplate.convertAndSend(
+            String json = objectMapper.writeValueAsString(event);
+            outboxRepository.save(new OutboxEvent(
                     RideEventConfig.RIDE_EVENTS_EXCHANGE,
                     routingKey,
-                    event
-            );
-            log.info("Successfully published {}", routingKey);
+                    event.getClass().getName(),
+                    json));
+            log.info("Outbox stored {} ({})", routingKey, summary);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize event " + routingKey, e);
         } finally {
             MDC.remove("routingKey");
         }
     }
 }
-

@@ -554,7 +554,7 @@ public class PaymentService {
 
 //    M3
 
-    @Transactional
+    @Transactional(noRollbackFor = ResponseStatusException.class)
     public PaymentDetailsDTO processPaymentForRide(Long rideId, PaymentRequestDTO request) {
 
         // 1. Feign → ride-service (replaces findRideStatusById + findRideDetailsById)
@@ -712,5 +712,22 @@ public class PaymentService {
         Double total = paymentRepository.sumAmountByUserAndStatusAndDateRange(
                 userId, PaymentStatus.COMPLETED, start, end);
         return total == null ? BigDecimal.ZERO : BigDecimal.valueOf(total);
+    }
+
+    // Batch totals: single SQL groupBy userId for many users at once
+    public java.util.Map<Long, BigDecimal> getUserPaymentTotals(
+            java.util.List<Long> userIds, LocalDateTime start, LocalDateTime end) {
+        java.util.Map<Long, BigDecimal> result = new java.util.HashMap<>();
+        if (userIds == null || userIds.isEmpty()) return result;
+        for (Long uid : userIds) result.put(uid, BigDecimal.ZERO);
+        List<Object[]> rows = paymentRepository.sumAmountByUsersAndStatusAndDateRange(
+                userIds, PaymentStatus.COMPLETED, start, end);
+        for (Object[] row : rows) {
+            Long uid = ((Number) row[0]).longValue();
+            BigDecimal sum = row[1] == null ? BigDecimal.ZERO
+                    : new BigDecimal(row[1].toString());
+            result.put(uid, sum);
+        }
+        return result;
     }
 }

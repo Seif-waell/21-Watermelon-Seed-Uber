@@ -57,15 +57,9 @@ public class JwtValidator {
     private final javax.crypto.SecretKey signingKey;
 
     public JwtValidator(@Value("${jwt.secret}") String secret) {
-        log.info("🔑 JWT secret first 10 chars: {}", secret.substring(0, Math.min(10, secret.length())));
-        byte[] keyBytes;
-        try {
-            keyBytes = Base64.getDecoder().decode(secret);
-            log.info("🔑 Secret decoded as Base64, key length: {}", keyBytes.length);
-        } catch (IllegalArgumentException e) {
-            keyBytes = secret.getBytes(StandardCharsets.UTF_8);
-            log.info("🔑 Secret used as plain string, key length: {}", keyBytes.length);
-        }
+        log.info("JWT secret first 10 chars: {}", secret.substring(0, Math.min(10, secret.length())));
+        byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
+        log.info("JWT secret loaded as raw UTF-8 bytes, length: {}", keyBytes.length);
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
     }
 

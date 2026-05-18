@@ -39,22 +39,32 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
 
+        // Strip inbound identity headers so clients cannot spoof identity
+        ServerHttpRequest scrubbed = exchange.getRequest().mutate()
+                .headers(h -> {
+                    h.remove("X-User-Id");
+                    h.remove("X-User-Role");
+                    h.remove("X-Internal-Caller");
+                })
+                .build();
+        ServerWebExchange scrubbedExchange = exchange.mutate().request(scrubbed).build();
+
         // Public routes — inject a correlation ID and pass through without JWT check
         if (path.startsWith("/api/auth/")) {
-            String correlationId = resolveCorrelationId(exchange);
-            ServerHttpRequest mutated = exchange.getRequest().mutate()
+            String correlationId = resolveCorrelationId(scrubbedExchange);
+            ServerHttpRequest mutated = scrubbed.mutate()
                     .header("X-Correlation-ID", correlationId)
                     .build();
-            return chain.filter(exchange.mutate().request(mutated).build());
+            return chain.filter(scrubbedExchange.mutate().request(mutated).build());
         }
 
         // All other routes require a valid Bearer token
-        String authHeader = exchange.getRequest().getHeaders().getFirst("Authorization");
+        String authHeader = scrubbed.getHeaders().getFirst("Authorization");
 
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             log.warn("Missing or malformed Authorization header for path: {}", path);
-            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-            return exchange.getResponse().setComplete();
+            scrubbedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return scrubbedExchange.getResponse().setComplete();
         }
 
         String token = authHeader.substring(7);
@@ -64,16 +74,15 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
 
             String userId        = claims.get("uid", Long.class).toString();
             String role          = claims.get("role", String.class);
-            String correlationId = resolveCorrelationId(exchange);
+            String correlationId = resolveCorrelationId(scrubbedExchange);
 
-            // Mutate request — forward resolved identity to downstream services
-            ServerHttpRequest mutated = exchange.getRequest().mutate()
+            ServerHttpRequest mutated = scrubbed.mutate()
                     .header("X-User-Id",        userId)
                     .header("X-User-Role",       role)
                     .header("X-Correlation-ID",  correlationId)
                     .build();
 
-            return chain.filter(exchange.mutate().request(mutated).build());
+            return chain.filter(scrubbedExchange.mutate().request(mutated).build());
 
 //        } catch (JwtException e) {
 //            log.warn("Invalid JWT for path {}: {}", path, e.getMessage());
@@ -83,8 +92,8 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
         } catch (JwtException e) {
             log.warn("Invalid JWT for path {}: {}", path, e.getMessage());
             log.warn("Exception type: {}", e.getClass().getName());
-            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
-            return exchange.getResponse().setComplete();
+            scrubbedExchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return scrubbedExchange.getResponse().setComplete();
         }
     }
 

@@ -16,12 +16,16 @@ import java.util.List;
 import org.springframework.http.ResponseEntity;
 
 import java.time.LocalDateTime;
+
 import java.util.Map;
+import com.team21.uber.ride.dto.RideSummaryDTO;
+import com.team21.uber.ride.dto.DriverRideSummaryDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+
 @RestController
-@RequestMapping("/api/rides")
+@RequestMapping("api/rides")
 public class RideController {
 
     private final RideService rideService;
@@ -165,6 +169,7 @@ public class RideController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Cannot view other user's recommendations");
         }
         int lim = limit != null ? limit : 5;
+        // User existence check + Neo4j traversal + Feign enrichment all happen inside the service
         List<Map<String, Object>> recs = rideService.getRecommendations(userId, lim);
         return ResponseEntity.ok(recs);
     }
@@ -204,3 +209,4 @@ public class RideController {
         return ResponseEntity.noContent().build();
     }
 }
+

@@ -193,10 +193,40 @@ public class PaymentController {
     public ResponseEntity<BigDecimal> getUserPaymentTotal(
             @PathVariable Long userId,
             @RequestParam String startDate,
-            @RequestParam String endDate) {
+            @RequestParam String endDate,
+            @RequestHeader(value = "X-User-Id", required = false) Long requestingUserId,
+            @RequestHeader(value = "X-User-Role", required = false) String requestingUserRole) {
+        boolean isAdmin = "ADMIN".equalsIgnoreCase(requestingUserRole);
+        boolean isOwner = userId.equals(requestingUserId);
+        if (!isAdmin && !isOwner) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Access denied: riders can only view their own payment total");
+        }
         LocalDateTime start = parseDateTime(startDate, LocalTime.MIN);
         LocalDateTime end   = parseDateTime(endDate,   LocalTime.MAX);
         return ResponseEntity.ok(paymentService.getUserPaymentTotal(userId, start, end));
+    }
+
+    // Batch totals: POST /api/payments/users/totals
+    @PostMapping("/users/totals")
+    public ResponseEntity<Map<Long, BigDecimal>> getUsersPaymentTotals(
+            @RequestBody Map<String, Object> body,
+            @RequestHeader(value = "X-User-Role", required = false) String requestingUserRole) {
+        if (!"ADMIN".equalsIgnoreCase(requestingUserRole)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin role required");
+        }
+        Object idsObj = body.get("userIds");
+        if (!(idsObj instanceof List<?> idsList)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userIds list required");
+        }
+        List<Long> userIds = new java.util.ArrayList<>();
+        for (Object o : idsList) {
+            if (o instanceof Number n) userIds.add(n.longValue());
+            else if (o != null) userIds.add(Long.valueOf(o.toString()));
+        }
+        LocalDateTime start = parseDateTime(String.valueOf(body.get("startDate")), LocalTime.MIN);
+        LocalDateTime end   = parseDateTime(String.valueOf(body.get("endDate")),   LocalTime.MAX);
+        return ResponseEntity.ok(paymentService.getUserPaymentTotals(userIds, start, end));
     }
 
 //    @GetMapping("/analytics/vehicle-type")
