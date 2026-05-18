@@ -305,3 +305,47 @@ curl -X PUT http://213.136.67.218:30080/api/users/11/deactivate \
 | 10 | 10 parallel assign | 1x 200, 9x 409 | Bonus C Redis lock |
 
 If any test above returns a different code, paste the response — we'll figure out what changed.
+
+---
+
+## 11. Monitoring stack (Loki + Prometheus + Grafana)
+
+All three are live on VPS. Loki collects logs, Prometheus scrapes metrics, Grafana visualizes both.
+
+### 11a. Grafana UI (public, in browser)
+
+URL: **http://213.136.67.218:30030**
+Login: `admin / admin` (Grafana prompts to change on first login)
+
+- Dashboards → Browse — JVM heap dashboards per service
+- Explore → Datasource: Prometheus — query metrics (`up`, `jvm_memory_used_bytes`, `http_server_requests_seconds_count`)
+- Explore → Datasource: Loki — query logs (`{job="payment-service"}`, `{job=~".+-service"} |= "ERROR"`)
+
+### 11b. Prometheus via gateway
+
+```powershell
+Invoke-RestMethod -Uri http://213.136.67.218:30080/actuator/prometheus -Headers @{Authorization="Bearer $ATOKEN"} | Select-Object -First 30
+```
+
+### 11c. Loki labels list
+
+```bash
+ssh root@213.136.67.218 "kubectl exec -n monitoring loki-0 -- wget -qO- 'http://localhost:3100/loki/api/v1/labels'"
+```
+
+### 11d. Observability proof
+
+```powershell
+1..5 | ForEach-Object { Invoke-WebRequest -Uri http://213.136.67.218:30080/actuator/health -UseBasicParsing | Out-Null }
+# Then in Grafana Explore (Prometheus):  http_server_requests_seconds_count{uri="/actuator/health"}
+# And in Grafana Explore (Loki):         {job=~".+-service"} |= "Started"
+```
+
+### Scorecard addition
+
+| # | Test | Expected | Rubric |
+|---|------|----------|--------|
+| 11a | Grafana login + dashboards | UI loads | Observability |
+| 11b | /actuator/prometheus | metric lines | Prometheus integration |
+| 11c | Loki labels list | JSON with labels | Log aggregation |
+| 11d | Metrics + logs after requests | count rises, logs appear | E2E observability |
